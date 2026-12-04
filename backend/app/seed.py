@@ -137,9 +137,13 @@ def initial_documents() -> tuple[
         )
         for index, kind in enumerate(("generacion", "evaluacion"), start=1)
     ]
-    prompts.append(initial_generation_prompt())
-    prompts.append(initial_generation_prompt(3).model_copy(update={"activo": False}))
-    prompts.append(initial_generation_prompt(4).model_copy(update={"activo": False}))
+    prompts.extend(
+        [
+            initial_generation_prompt(),
+            initial_generation_prompt(3).model_copy(update={"activo": False}),
+            initial_generation_prompt(4).model_copy(update={"activo": False}),
+        ]
+    )
     validate_academic_reference(subject, LEVEL_ID, bank.tema_id)
     return subject, bank, questions, prompts
 

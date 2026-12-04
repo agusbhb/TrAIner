@@ -91,7 +91,8 @@ def test_failed_second_round_keeps_known_metrics_without_partial_publication(
         assert metrics["errores"][0]["codigo"] == "pregunta_invalida"
     assert "no persistir" not in str(final)
     assert db.BancoEjercicios.count_documents({}) == final["publicado_hasta"] == 10
-    assert list(db.Progreso.find()) == progress and list(db.Tests.find()) == attempts
+    assert list(db.Progreso.find()) == progress
+    assert list(db.Tests.find()) == attempts
 
 
 def test_retry_preserves_consumption_and_round_history_of_same_job(api):
@@ -109,10 +110,10 @@ def test_retry_preserves_consumption_and_round_history_of_same_job(api):
     metrics = bank["ultima_generacion"]
     assert bank["reposicion"]["estado"] == "completada"
     assert provider.calls == metrics["rondas_consumidas"] == 3
-    assert metrics["preguntas_recibidas"] == 59 and metrics["preguntas_validas"] == 30
-    assert (
-        metrics["tokens_entrada_conocidos"] == 2000 and metrics["tokens_salida_conocidos"] == 1000
-    )
+    assert metrics["preguntas_recibidas"] == 59
+    assert metrics["preguntas_validas"] == 30
+    assert metrics["tokens_entrada_conocidos"] == 2000
+    assert metrics["tokens_salida_conocidos"] == 1000
     assert metrics["tokens_entrada"] is metrics["tokens_salida"] is None
     assert [r["ronda"] for r in metrics["rondas"]] == [1, 2, 3]
     assert metrics["errores"][0]["codigo"] == "reposicion_fallida"
@@ -129,7 +130,8 @@ def test_timeout_keeps_first_round_metrics(api):
     client.portal.call(worker.request, db.Bancos.find_one()["_id"], 10)
     client.portal.call(worker.process, client.portal.call(worker.claim))
     metrics = db.Bancos.find_one()["ultima_generacion"]
-    assert metrics["preguntas_validas"] == 29 and metrics["tokens_entrada_conocidos"] == 1000
+    assert metrics["preguntas_validas"] == 29
+    assert metrics["tokens_entrada_conocidos"] == 1000
     assert metrics["errores"][-1]["codigo"] == "proveedor_timeout"
     assert db.BancoEjercicios.count_documents({}) == 10
 
@@ -149,9 +151,13 @@ def test_preview_failure_preserves_accumulated_diagnostic_without_writing(api):
 
     asyncio.run(run())
     before = snapshot(settings)
+    operation = preview(settings, FailingSecondRound(), 30, complete_batch=True)
     with pytest.raises(AnthropicError) as failure:
-        asyncio.run(preview(settings, FailingSecondRound(), 30, complete_batch=True))
+        asyncio.run(operation)
     metrics = failure.value.diagnostic["metricas_acumuladas"]
-    assert metrics["preguntas_candidatas"] == 29 and metrics["tokens_entrada_conocidos"] == 1000
-    assert metrics["tokens_entrada"] is None and len(metrics["rondas"]) == 2
-    assert snapshot(settings) == before and db.BancoEjercicios.count_documents({}) == 10
+    assert metrics["preguntas_candidatas"] == 29
+    assert metrics["tokens_entrada_conocidos"] == 1000
+    assert metrics["tokens_entrada"] is None
+    assert len(metrics["rondas"]) == 2
+    assert snapshot(settings) == before
+    assert db.BancoEjercicios.count_documents({}) == 10

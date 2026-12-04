@@ -4,6 +4,7 @@ import asyncio
 import logging
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from time import monotonic
 
 from bson import ObjectId
@@ -34,6 +35,12 @@ from app.generation import (
 )
 from app.models import AIModel
 
+REFILL_STATE = "reposicion.estado"
+REFILL_LEASE = "reposicion.lease_hasta"
+REFILL_RETRY = "reposicion.reintento_en"
+REFILL_TOKEN = "reposicion.token"
+REFILL_ERROR = "reposicion.error_codigo"
+
 logger = logging.getLogger(__name__)
 
 
@@ -47,6 +54,86 @@ class NoNewQuestions(ValueError):
 
 class IncompleteBatch(ValueError):
     pass
+
+
+def _previous_value(previous, name, default=0):
+    return getattr(previous, name) if previous is not None else default
+
+
+def _complete_total(previous, batch, name):
+    current = batch.total(name)
+    if previous is None:
+        return current
+    old = getattr(previous, name)
+    return old + current if old is not None and current is not None else None
+
+
+def _known_total(previous, batch, name):
+    old = _previous_value(previous, name + "_conocidos", None)
+    if old is None:
+        old = _previous_value(previous, name, None)
+    values = [value for value in (old, batch.known_total(name)) if value is not None]
+    return sum(values) if values else None
+
+
+def _contract_rejection_errors(batch):
+    return [
+        GenerationError(
+            codigo="pregunta_invalida",
+            mensaje=(
+                f"Ronda {round_['ronda']}, índice {rejection['indice']}: "
+                + "; ".join(
+                    f"{issue['campo']}: {issue['motivo']}" for issue in rejection["errores"]
+                )
+            )[:500],
+        )
+        for round_ in batch.rounds
+        for rejection in round_["rechazos_contrato"]
+    ]
+
+
+def accumulate_generation_metrics(metrics, batch, previous, bank, started):
+    """Sumar evidencia conocida; los consumos incompletos conservan None."""
+    if metrics is None or batch is None:
+        return metrics
+    rounds = [
+        GenerationRoundMetrics.model_validate(
+            {
+                key: value
+                for key, value in round_.items()
+                if key in GenerationRoundMetrics.model_fields
+            }
+        )
+        for round_ in batch.rounds
+    ]
+    changes = {
+        "latencia_ms": _previous_value(previous, "latencia_ms")
+        + int((monotonic() - started) * 1000),
+        "preguntas_recibidas": _previous_value(previous, "preguntas_recibidas") + batch.received,
+        "preguntas_recibidas_completas": all(r["recibidas"] is not None for r in batch.rounds)
+        and (previous is None or previous.preguntas_recibidas_completas is True),
+        "preguntas_validas": len(batch.questions),
+        "preguntas_rechazadas_contrato": _previous_value(previous, "preguntas_rechazadas_contrato")
+        + batch.rejected,
+        "preguntas_descartadas_duplicadas": _previous_value(
+            previous, "preguntas_descartadas_duplicadas"
+        )
+        + batch.duplicate_count,
+        "preguntas_descartadas_cuota": _previous_value(previous, "preguntas_descartadas_cuota")
+        + sum(r["descartadas_cuota"] for r in batch.rounds),
+        "rondas": _previous_value(previous, "rondas", []) + rounds,
+        "rondas_consumidas": bank.reposicion.rondas_consumidas + len(rounds),
+        "errores": (_previous_value(previous, "errores", []) + _contract_rejection_errors(batch))[
+            -49:
+        ],
+    }
+    for name in ("tokens_entrada", "tokens_salida", "coste_estimado_usd"):
+        changes[name] = _complete_total(previous, batch, name)
+        if name != "coste_estimado_usd":
+            changes[name + "_conocidos"] = _known_total(previous, batch, name)
+    if batch.trace is not None:
+        changes.update(batch.trace.model_dump())
+    return GenerationMetrics.model_validate({**metrics.model_dump(), **changes})
 
 
 class BankRefiller:
@@ -86,7 +173,7 @@ class BankRefiller:
                 },
                 "$or": [
                     {"reposicion": None},
-                    {"reposicion.estado": "completada"},
+                    {REFILL_STATE: "completada"},
                 ],
             },
             {"$set": {"reposicion": job.model_dump()}},
@@ -130,22 +217,22 @@ class BankRefiller:
             {
                 **({"_id": bank_id} if bank_id is not None else {}),
                 "$or": [
-                    {"reposicion.estado": "pendiente"},
-                    {"reposicion.estado": "en_curso", "reposicion.lease_hasta": {"$lte": instant}},
+                    {REFILL_STATE: "pendiente"},
+                    {REFILL_STATE: "en_curso", REFILL_LEASE: {"$lte": instant}},
                     {
-                        "reposicion.estado": "error",
-                        "reposicion.reintento_en": {"$type": "date", "$lte": instant},
+                        REFILL_STATE: "error",
+                        REFILL_RETRY: {"$type": "date", "$lte": instant},
                     },
                 ],
             },
             {
                 "$set": {
-                    "reposicion.estado": "en_curso",
-                    "reposicion.token": ObjectId(),
-                    "reposicion.lease_hasta": instant
+                    REFILL_STATE: "en_curso",
+                    REFILL_TOKEN: ObjectId(),
+                    REFILL_LEASE: instant
                     + timedelta(seconds=self.settings.bank_refill_lease_seconds),
-                    "reposicion.reintento_en": None,
-                    "reposicion.error_codigo": None,
+                    REFILL_RETRY: None,
+                    REFILL_ERROR: None,
                 },
                 "$inc": {"reposicion.intentos": 1},
             },
@@ -157,9 +244,9 @@ class BankRefiller:
         return {
             "_id": bank.id,
             "reposicion.generacion_id": bank.reposicion.generacion_id,
-            "reposicion.token": bank.reposicion.token,
-            "reposicion.estado": "en_curso",
-            "reposicion.lease_hasta": {"$gt": now()},
+            REFILL_TOKEN: bank.reposicion.token,
+            REFILL_STATE: "en_curso",
+            REFILL_LEASE: {"$gt": now()},
         }
 
     async def context(self, bank):
@@ -171,6 +258,21 @@ class BankRefiller:
             bank.reposicion.generacion_id,
         )
 
+    async def publication_questions(self, bank, output, metrics, session):
+        accepted = await filter_bank_duplicates(self.database, bank.id, output, session=session)
+        if not accepted:
+            raise NoNewQuestions("El lote no contiene preguntas nuevas")
+        if len(accepted) != bank.reposicion.cantidad:
+            raise IncompleteBatch("El lote ha perdido candidatas antes de publicar")
+        if metrics.prompt_version >= 4:
+            if modality_counts(accepted) != modality_distribution(
+                bank.reposicion.cantidad, bank.codigo_tema, bank.nivel_mcer_objetivo
+            ):
+                raise IncompleteBatch("La distribución no coincide al publicar")
+            # Solo el lote nuevo, antes de asignar secuencias y dentro de la transacción.
+            accepted = interleave_modalities(accepted)
+        return accepted
+
     async def publish(self, bank, output, metrics):
         async def transaction(session):
             raw = await self.database.Bancos.find_one(self.owned(bank), session=session)
@@ -179,18 +281,7 @@ class BankRefiller:
             current = BankMetadataDocument.model_validate(raw)
             if current.ficha != bank.ficha:
                 raise ValueError("El contexto del banco ha cambiado")
-            accepted = await filter_bank_duplicates(self.database, bank.id, output, session=session)
-            if not accepted:
-                raise NoNewQuestions("El lote no contiene preguntas nuevas")
-            if len(accepted) != bank.reposicion.cantidad:
-                raise IncompleteBatch("El lote ha perdido candidatas antes de publicar")
-            if metrics.prompt_version >= 4:
-                if modality_counts(accepted) != modality_distribution(
-                    bank.reposicion.cantidad, bank.codigo_tema, bank.nivel_mcer_objetivo
-                ):
-                    raise IncompleteBatch("La distribución no coincide al publicar")
-                # Solo el lote nuevo, antes de asignar secuencias y dentro de la transacción.
-                accepted = interleave_modalities(accepted)
+            accepted = await self.publication_questions(bank, output, metrics, session)
             errors = (
                 list(metrics.errores)
                 if len(accepted) == len(output.preguntas)
@@ -230,10 +321,10 @@ class BankRefiller:
                     "$set": {
                         "publicado_hasta": current.publicado_hasta + len(documents),
                         "ultima_generacion": final_metrics.model_dump(),
-                        "reposicion.estado": "completada",
-                        "reposicion.token": None,
-                        "reposicion.lease_hasta": None,
-                        "reposicion.error_codigo": None,
+                        REFILL_STATE: "completada",
+                        REFILL_TOKEN: None,
+                        REFILL_LEASE: None,
+                        REFILL_ERROR: None,
                     }
                 },
                 session=session,
@@ -264,12 +355,11 @@ class BankRefiller:
             and code not in ("lote_incompleto", "sin_preguntas_nuevas")
         )
         changes = {
-            "reposicion.estado": "error",
-            "reposicion.error_codigo": code,
-            "reposicion.token": None,
-            "reposicion.lease_hasta": None,
-            "reposicion.reintento_en": now()
-            + timedelta(seconds=self.settings.bank_refill_retry_seconds)
+            REFILL_STATE: "error",
+            REFILL_ERROR: code,
+            REFILL_TOKEN: None,
+            REFILL_LEASE: None,
+            REFILL_RETRY: now() + timedelta(seconds=self.settings.bank_refill_retry_seconds)
             if retry
             else None,
         }
@@ -284,6 +374,22 @@ class BankRefiller:
             ).model_dump()
         await self.database.Bancos.update_one(self.owned(bank), {"$set": changes})
 
+    async def reserve_round(self, bank):
+        reserved = await self.database.Bancos.update_one(
+            {
+                **self.owned(bank),
+                "$expr": {
+                    "$lt": [
+                        {"$ifNull": ["$reposicion.rondas_consumidas", 0]},
+                        self.settings.bank_generation_max_rounds,
+                    ]
+                },
+            },
+            {"$inc": {"reposicion.rondas_consumidas": 1}},
+        )
+        if reserved.matched_count != 1:
+            raise IncompleteBatch("Sin presupuesto o concesión de generación")
+
     async def process(self, bank):
         metrics = None
         batch = None
@@ -293,73 +399,7 @@ class BankRefiller:
         started = monotonic()
 
         def accumulated_metrics():
-            if metrics is None or batch is None:
-                return metrics
-            rounds = [
-                GenerationRoundMetrics.model_validate(
-                    {k: v for k, v in r.items() if k in GenerationRoundMetrics.model_fields}
-                )
-                for r in batch.rounds
-            ]
-            changes = {
-                "latencia_ms": (previous.latencia_ms if previous else 0)
-                + int((monotonic() - started) * 1000),
-                "preguntas_recibidas": (previous.preguntas_recibidas if previous else 0)
-                + batch.received,
-                "preguntas_recibidas_completas": all(
-                    r["recibidas"] is not None for r in batch.rounds
-                )
-                and (previous is None or previous.preguntas_recibidas_completas is True),
-                "preguntas_validas": len(batch.questions),
-                "preguntas_rechazadas_contrato": (
-                    previous.preguntas_rechazadas_contrato if previous else 0
-                )
-                + batch.rejected,
-                "preguntas_descartadas_duplicadas": (
-                    previous.preguntas_descartadas_duplicadas if previous else 0
-                )
-                + batch.duplicate_count,
-                "preguntas_descartadas_cuota": (
-                    previous.preguntas_descartadas_cuota if previous else 0
-                )
-                + sum(r["descartadas_cuota"] for r in batch.rounds),
-                "rondas": (previous.rondas if previous else []) + rounds,
-                "rondas_consumidas": bank.reposicion.rondas_consumidas + len(rounds),
-                "errores": (
-                    (previous.errores if previous else [])
-                    + [
-                        GenerationError(
-                            codigo="pregunta_invalida",
-                            mensaje=(
-                                f"Ronda {r['ronda']}, índice {rejection['indice']}: "
-                                + "; ".join(
-                                    f"{issue['campo']}: {issue['motivo']}"
-                                    for issue in rejection["errores"]
-                                )
-                            )[:500],
-                        )
-                        for r in batch.rounds
-                        for rejection in r["rechazos_contrato"]
-                    ]
-                )[-49:],
-            }
-            for name in ("tokens_entrada", "tokens_salida", "coste_estimado_usd"):
-                current = batch.total(name)
-                old = getattr(previous, name) if previous else None
-                changes[name] = (
-                    (old + current if old is not None and current is not None else None)
-                    if previous
-                    else current
-                )
-                if name != "coste_estimado_usd":
-                    old_known = getattr(previous, name + "_conocidos") if previous else None
-                    if old_known is None:
-                        old_known = old
-                    known = [v for v in (old_known, batch.known_total(name)) if v is not None]
-                    changes[name + "_conocidos"] = sum(known) if known else None
-            if batch.trace is not None:
-                changes.update(batch.trace.model_dump())
-            return GenerationMetrics.model_validate({**metrics.model_dump(), **changes})
+            return accumulate_generation_metrics(metrics, batch, previous, bank, started)
 
         async def record_failure(code):
             await self.fail(bank, code, accumulated_metrics())
@@ -368,7 +408,7 @@ class BankRefiller:
             if bank.reposicion.intentos > self.settings.bank_refill_max_attempts:
                 await self.fail(bank, "intentos_agotados")
                 return
-            parameters, text, trace = await self.context(bank)
+            parameters, _, trace = await self.context(bank)
             metrics = GenerationMetrics(
                 **trace.model_dump(),
                 creado_en=now(),
@@ -378,22 +418,6 @@ class BankRefiller:
                 preguntas_validas=0,
             )
             batch = GenerationBatch(parameters.cantidad)
-
-            async def before_call():
-                reserved = await self.database.Bancos.update_one(
-                    {
-                        **self.owned(bank),
-                        "$expr": {
-                            "$lt": [
-                                {"$ifNull": ["$reposicion.rondas_consumidas", 0]},
-                                self.settings.bank_generation_max_rounds,
-                            ]
-                        },
-                    },
-                    {"$inc": {"reposicion.rondas_consumidas": 1}},
-                )
-                if reserved.matched_count != 1:
-                    raise IncompleteBatch("Sin presupuesto o concesión de generación")
 
             # Fuera de cualquier sesión/transacción MongoDB.
             async with asyncio.timeout(self.settings.bank_refill_timeout_seconds):
@@ -408,7 +432,7 @@ class BankRefiller:
                         self.settings.bank_generation_max_rounds
                         - bank.reposicion.rondas_consumidas,
                     ),
-                    before_call=before_call,
+                    before_call=partial(self.reserve_round, bank),
                     progress=batch,
                     round_offset=bank.reposicion.rondas_consumidas,
                 )
@@ -420,13 +444,11 @@ class BankRefiller:
             output = GenerationOutput(preguntas=batch.questions)
             await self.publish(bank, output, metrics)
         except (ValidationError, ValueError) as error:
-            code = (
-                "sin_preguntas_nuevas"
-                if isinstance(error, NoNewQuestions)
-                else "lote_incompleto"
-                if isinstance(error, IncompleteBatch)
-                else "contenido_invalido"
-            )
+            code = "contenido_invalido"
+            if isinstance(error, NoNewQuestions):
+                code = "sin_preguntas_nuevas"
+            elif isinstance(error, IncompleteBatch):
+                code = "lote_incompleto"
             await record_failure(code)
         except TimeoutError:
             await record_failure("proveedor_timeout")

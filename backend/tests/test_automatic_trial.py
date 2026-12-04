@@ -53,8 +53,9 @@ def configuration(**changes):
     ],
 )
 def test_isolation_and_call_limits_are_mandatory(changes):
+    trial_settings = configuration(**changes)
     with pytest.raises(ValueError, match="Ensayo bloqueado"):
-        check_isolation(configuration(**changes))
+        check_isolation(trial_settings)
 
 
 @pytest.mark.integration
@@ -87,17 +88,21 @@ def test_authenticated_trigger_two_students_real_worker_with_mock_http(mongo_cli
         report = asyncio.run(run_trial(settings, authorized=True, provider=provider))
         assert report["estado"] == ("completada" if outcome == "success" else "error")
         assert report["publicadas_nuevas"] == (30 if outcome == "success" else 0)
-        assert report["cursores_conservados"] and report["cursores_antes"] == [10, 10]
-        assert report["restantes_al_disparar"] == 20 and report["intentos_worker"] == 1
+        assert report["cursores_conservados"]
+        assert report["cursores_antes"] == [10, 10]
+        assert report["restantes_al_disparar"] == 20
+        assert report["intentos_worker"] == 1
         assert report["rondas_consumidas"] == len(calls) == (3 if outcome == "incomplete" else 1)
         assert db.Tests.count_documents({}) == db.Usuarios.count_documents({}) == 2
         assert settings.anthropic_api_key.get_secret_value() not in json.dumps(report)
         assert db.Bancos.count_documents({"reposicion.estado": report["estado"]}) == 1
         if outcome == "success":
-            assert report["tokens_entrada"] == 120 and report["tokens_salida"] == 350
+            assert report["tokens_entrada"] == 120
+            assert report["tokens_salida"] == 350
         # Reejecutar no repone otra vez ni reinicia una base usada.
+        operation = run_trial(settings, authorized=True, provider=provider)
         with pytest.raises(ValueError, match="ya contiene colecciones"):
-            asyncio.run(run_trial(settings, authorized=True, provider=provider))
+            asyncio.run(operation)
         assert len(calls) == (3 if outcome == "incomplete" else 1)
     finally:
         mongo_client.drop_database(settings.mongodb_db)

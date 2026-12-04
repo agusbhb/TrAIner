@@ -173,21 +173,25 @@ def test_bank_scope_and_curricular_binding_are_explicit(trace):
     binding = AcademicBankBinding(
         asignatura_id=ObjectId(), nivel_id=ObjectId(), tema_id=ObjectId(), banco_id=bank.id
     )
-    assert binding.banco_id == bank.id and bank.publicado_hasta == 0
+    assert binding.banco_id == bank.id
+    assert bank.publicado_hasta == 0
+    tema_id = ObjectId()
     with pytest.raises(ValidationError, match="ámbito"):
         BankMetadataDocument(
             codigo_tema="present-simple",
             nivel_mcer_objetivo="B2",
-            tema_id=ObjectId(),
+            tema_id=tema_id,
             ficha=trace["ficha"],
         )
 
 
 @pytest.mark.parametrize("cursor", [-1, True, "10", 1.5])
 def test_progress_cursor_is_a_nonnegative_integer(cursor):
+    usuario_id = ObjectId()
+    banco_id = ObjectId()
     with pytest.raises(ValidationError):
         BankProgressDocument(
-            usuario_id=ObjectId(), banco_id=ObjectId(), ultima_secuencia_reservada=cursor
+            usuario_id=usuario_id, banco_id=banco_id, ultima_secuencia_reservada=cursor
         )
 
 

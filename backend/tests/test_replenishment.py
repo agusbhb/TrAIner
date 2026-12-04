@@ -172,10 +172,8 @@ def test_request_does_not_wait_and_continues_from_cursor_after_publication(refil
         request = provider.requests[0]
         assert request.parameters.cantidad == 30
         assert request.parameters.idioma_objetivo == "Inglés"
-        assert (
-            "Idioma objetivo: Inglés" in request.prompt
-            and "{idioma_objetivo}" not in request.prompt
-        )
+        assert "Idioma objetivo: Inglés" in request.prompt
+        assert "{idioma_objetivo}" not in request.prompt
         assert db.BancoEjercicios.count_documents({}) == 10  # Proveedor aún bloqueado.
         test = response.json()
         original = db.Tests.find_one()
@@ -192,7 +190,8 @@ def test_request_does_not_wait_and_continues_from_cursor_after_publication(refil
         metrics = bank["ultima_generacion"]
         assert metrics["prompt_version"] == 2
         assert metrics["preguntas_solicitadas"] == metrics["preguntas_validas"] == 30
-        assert metrics["tokens_entrada"] == 123 and metrics["coste_estimado_usd"] is None
+        assert metrics["tokens_entrada"] == 123
+        assert metrics["coste_estimado_usd"] is None
         new = create(client, headers, topic)
         assert new.status_code == 201
         stored = db.Tests.find_one({"_id": ObjectId(new.json()["id"])})
@@ -251,7 +250,8 @@ def test_generation_failure_is_distinct_sanitized_and_does_not_change_progress(r
         assert bank["ultima_generacion"]["preguntas_validas"] == 0
         assert complete(client, headers, first).status_code == 200
         failed = create(client, headers, topic)
-        assert failed.status_code == 409 and failed.json()["codigo"] == "reposicion_fallida"
+        assert failed.status_code == 409
+        assert failed.json()["codigo"] == "reposicion_fallida"
         assert "Estamos preparando" not in failed.text
         assert db.Progreso.find_one() == progress
         assert len(provider.requests) == 1
@@ -284,9 +284,8 @@ def test_no_provider_never_reports_stale_job_as_preparing(refill_app):
         saved = db.Bancos.find_one()["reposicion"]
         assert complete(client, headers, first).status_code == 200
         response = create(client, headers, topic)
-        assert (
-            response.status_code == 409 and response.json()["codigo"] == "proveedor_no_configurado"
-        )
+        assert response.status_code == 409
+        assert response.json()["codigo"] == "proveedor_no_configurado"
         assert "Estamos preparando" not in response.text
         assert db.Bancos.find_one()["reposicion"] == saved
 
@@ -537,8 +536,10 @@ def test_fully_duplicate_batch_is_not_published(refill_app, api):
 
 def test_refill_configuration_defaults_and_invalid_lease(api):
     settings = api[2]
-    assert settings.bank_refill_threshold == 20 and settings.bank_refill_batch_size == 30
+    assert settings.bank_refill_threshold == 20
+    assert settings.bank_refill_batch_size == 30
     from pydantic import ValidationError
 
+    invalid_fields = {**settings.model_dump(), "bank_refill_lease_seconds": 30}
     with pytest.raises(ValidationError, match="lease"):
-        Settings(_env_file=None, **{**settings.model_dump(), "bank_refill_lease_seconds": 30})
+        Settings(_env_file=None, **invalid_fields)

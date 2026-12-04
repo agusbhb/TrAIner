@@ -5,6 +5,8 @@ from pymongo.errors import CollectionInvalid
 from app.bank_contracts import BankProgressDocument
 from app.config import Settings
 
+MATCH_STAGE = "$match"
+
 COLLECTIONS = (
     "Usuarios",
     "Asignaturas",
@@ -82,7 +84,7 @@ async def initialize_progress(database: AsyncDatabase) -> None:
     groups = await database.Tests.aggregate(
         [
             {"$unwind": "$origenes_preguntas"},
-            {"$match": {"origenes_preguntas.pregunta_banco_id": {"$exists": True}}},
+            {MATCH_STAGE: {"origenes_preguntas.pregunta_banco_id": {"$exists": True}}},
             {
                 "$group": {
                     "_id": {"usuario": "$usuario_id", "banco": "$origenes_preguntas.banco_id"},
@@ -108,7 +110,7 @@ async def ensure_pending_index(database: AsyncDatabase) -> None:
     """Conserva el pendiente más antiguo; elimina solo duplicados aún pendientes."""
     groups = database.Tests.aggregate(
         [
-            {"$match": {"estado": "pendiente"}},
+            {MATCH_STAGE: {"estado": "pendiente"}},
             {"$sort": {"fechas.generacion": 1, "_id": 1}},
             {
                 "$group": {
@@ -117,7 +119,7 @@ async def ensure_pending_index(database: AsyncDatabase) -> None:
                     "count": {"$sum": 1},
                 }
             },
-            {"$match": {"count": {"$gt": 1}}},
+            {MATCH_STAGE: {"count": {"$gt": 1}}},
         ]
     )
     async for group in await groups:

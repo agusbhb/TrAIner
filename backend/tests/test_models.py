@@ -64,10 +64,12 @@ def test_global_ids_and_catalog_membership_are_checked():
     invalid["niveles"][0]["temas"][0]["tema_id"] = subject.niveles[0].nivel_id
     with pytest.raises(ValidationError, match="únicos"):
         SubjectDocument.model_validate(invalid)
+    unknown_id = ObjectId()
     with pytest.raises(ValueError, match="pertenecer"):
-        validate_academic_reference(subject, ObjectId())
+        validate_academic_reference(subject, unknown_id)
+    unknown_id = ObjectId()
     with pytest.raises(ValueError, match="pertenecer"):
-        validate_academic_reference(subject, subject.niveles[0].nivel_id, ObjectId())
+        validate_academic_reference(subject, subject.niveles[0].nivel_id, unknown_id)
 
 
 @pytest.mark.parametrize(
@@ -181,7 +183,8 @@ def fixed_test():
 def test_test_lifecycle_and_prompt_pairs():
     data = fixed_test()
     pending = StoredTest.model_validate(data)
-    assert pending.estadisticas is None and pending.fechas.resolucion is None
+    assert pending.estadisticas is None
+    assert pending.fechas.resolucion is None
     data["estado"] = "completado"
     with pytest.raises(ValidationError, match="completado"):
         StoredTest.model_validate(data)
@@ -225,10 +228,11 @@ def test_settings_require_jwt_secret(monkeypatch):
     "origin", ["*", "https://*.example.com", "http://localhost/path", "https://x/"]
 )
 def test_cors_settings_reject_wildcards_and_paths(origin):
+    jwt_secret = secrets.token_hex(32)
     with pytest.raises(ValidationError, match="orígenes"):
         Settings(
             _env_file=None,
             mongodb_uri="mongodb://localhost",
-            jwt_secret=secrets.token_hex(32),
+            jwt_secret=jwt_secret,
             allowed_origins=[origin],
         )

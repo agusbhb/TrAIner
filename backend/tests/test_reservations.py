@@ -52,7 +52,8 @@ def test_blocks_resume_drafts_submission_and_exhaustion(reservation):
     assert first.status_code == 201
     first = first.json()
     assert sequences(db, first) == list(range(1, 11))
-    assert first["resultados"] is None and "solucion" not in str(first)
+    assert first["resultados"] is None
+    assert "solucion" not in str(first)
     progress = db.Progreso.find_one()
     assert progress["usuario_id"] == ObjectId(user["id"])
     assert progress["banco_id"] == bank["_id"]
@@ -79,8 +80,10 @@ def test_blocks_resume_drafts_submission_and_exhaustion(reservation):
     assert deliver(client, headers, second).status_code == 200
     before = db.Progreso.find_one()
     exhausted = create(client, headers, bank)
-    assert exhausted.status_code == 409 and "agotado" in exhausted.json()["detail"]
-    assert db.Progreso.find_one() == before and before["ultima_secuencia_reservada"] == 20
+    assert exhausted.status_code == 409
+    assert "agotado" in exhausted.json()["detail"]
+    assert db.Progreso.find_one() == before
+    assert before["ultima_secuencia_reservada"] == 20
     assert db.Tests.count_documents({}) == 2
     # Reiniciar la aplicación tampoco reinicia el cursor.
     client.portal.call(initialize_progress, client.app.state.database)
@@ -139,8 +142,9 @@ def test_independent_students_banks_and_unique_progress(reservation, registratio
     assert db.Tests.count_documents({"estado": "pendiente"}) == 3
     assert db.Progreso.count_documents({}) == 3
     progress = db.Progreso.find_one()
+    invalid_fields = {**progress, "_id": ObjectId()}
     with pytest.raises(DuplicateKeyError):
-        db.Progreso.insert_one({**progress, "_id": ObjectId()})
+        db.Progreso.insert_one(invalid_fields)
 
 
 @pytest.mark.parametrize("stage", ["before_cursor", "after_cursor", "after_snapshot"])
@@ -179,9 +183,8 @@ def test_failure_rolls_back_and_retry_reuses_same_block(
     assert db.Tests.count_documents({}) == int(already_reserved)
     assert db.Progreso.find_one()["ultima_secuencia_reservada"] == start
     test = create(client, headers, bank)
-    assert test.status_code == 201 and sequences(db, test.json()) == list(
-        range(start + 1, start + 11)
-    )
+    assert test.status_code == 201
+    assert sequences(db, test.json()) == list(range(start + 1, start + 11))
     assert db.Progreso.find_one()["ultima_secuencia_reservada"] == start + 10
 
 
@@ -206,7 +209,8 @@ def test_transient_failure_retries_entire_transaction(reservation, monkeypatch):
 
     monkeypatch.setattr(collection_type, "insert_one", insert)
     result = create(client, headers, bank)
-    assert result.status_code == 201 and calls == 2
+    assert result.status_code == 201
+    assert calls == 2
     assert db.Tests.count_documents({}) == 1
     assert sequences(db, result.json()) == list(range(1, 11))
     assert db.Progreso.find_one()["ultima_secuencia_reservada"] == 10
@@ -228,7 +232,8 @@ def test_unknown_commit_result_retries_commit_without_another_block(reservation,
 
     monkeypatch.setattr(AsyncClientSession, "commit_transaction", commit)
     result = create(client, headers, bank)
-    assert result.status_code == 201 and calls == 2
+    assert result.status_code == 201
+    assert calls == 2
     assert db.Tests.count_documents({}) == 1
     assert db.Progreso.find_one()["ultima_secuencia_reservada"] == 10
 
@@ -268,7 +273,8 @@ def test_startup_initializes_2b_cursor_without_changing_snapshots(reservation, c
         if not completed:
             assert application.delete(f"/tests/{old['id']}", headers=headers).status_code == 200
         result = create(application, headers, bank)
-        assert result.status_code == 201 and sequences(db, result.json()) == list(range(11, 21))
+        assert result.status_code == 201
+        assert sequences(db, result.json()) == list(range(11, 21))
     with TestClient(create_app(settings)):
         assert db.Progreso.find_one()["ultima_secuencia_reservada"] == 20
 

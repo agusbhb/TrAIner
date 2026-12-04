@@ -82,6 +82,20 @@ async def load_generation_prompt(database, subject_id) -> PromptDocument:
     return prompt
 
 
+def separate_reviewed_examples(content):
+    """Separar hasta el siguiente encabezado de nivel dos; conservar otros niveles.
+
+    Dos búsquedas explícitas evitan depender de alternancia y cuantificadores
+    no codiciosos para delimitar la sección. El fin del documento es el respaldo.
+    """
+    heading = re.search(r"(?m)^## Ejemplos revisados\n", content)
+    if heading is None:
+        return content, ""
+    following = re.compile(r"(?m)^## ").search(content, heading.end())
+    end = following.start() if following else len(content)
+    return content[: heading.start()] + content[end:], content[heading.end() : end]
+
+
 def render_generation_prompt(
     prompt: PromptDocument,
     parameters: GenerationParameters,
@@ -96,10 +110,7 @@ def render_generation_prompt(
     content = sheet.contenido
     examples = ""
     if prompt.version >= 3:
-        section = re.search(r"(?ms)^## Ejemplos revisados\n(.*?)(?=^## |\Z)", content)
-        if section:
-            examples = section[1]
-            content = content[: section.start()] + content[section.end() :]
+        content, examples = separate_reviewed_examples(content)
         excluded = {" ".join(text.split()).casefold() for text in exclusions}
 
         def without_excluded_lines(text):
@@ -134,14 +145,13 @@ def validate_generation_output(
     ).model_validate(payload)
     if len(output.preguntas) != parameters.cantidad:
         raise ValueError("El lote no contiene la cantidad solicitada")
-    if parameters.distribucion is not None:
-        if (
-            set(parameters.distribucion) != set(MODALITIES)
-            or any(type(v) is not int or v < 0 for v in parameters.distribucion.values())
-            or sum(parameters.distribucion.values()) != parameters.cantidad
-            or modality_counts(output.preguntas) != parameters.distribucion
-        ):
-            raise ValueError("La distribución de modalidades no coincide con la solicitada")
+    if parameters.distribucion is not None and (
+        set(parameters.distribucion) != set(MODALITIES)
+        or any(type(v) is not int or v < 0 for v in parameters.distribucion.values())
+        or sum(parameters.distribucion.values()) != parameters.cantidad
+        or modality_counts(output.preguntas) != parameters.distribucion
+    ):
+        raise ValueError("La distribución de modalidades no coincide con la solicitada")
     return output
 
 

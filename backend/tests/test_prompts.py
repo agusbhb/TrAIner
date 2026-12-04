@@ -44,10 +44,12 @@ def test_language_and_legacy_rendering(parameters, version):
 def test_language_is_internal_and_mvp_is_limited_to_english(parameters):
     from app.schemas import CreateTestRequest
 
+    invalid_fields = {**parameters.model_dump(), "idioma_objetivo": "otro"}
     with pytest.raises(ValidationError):
-        GenerationParameters(**{**parameters.model_dump(), "idioma_objetivo": "otro"})
+        GenerationParameters(**invalid_fields)
+    tema_id = ObjectId()
     with pytest.raises(ValidationError):
-        CreateTestRequest(tema_id=ObjectId(), idioma_objetivo="Inglés")
+        CreateTestRequest(tema_id=tema_id, idioma_objetivo="Inglés")
 
 
 @pytest.mark.parametrize("version", [1, 2])
@@ -84,7 +86,8 @@ def test_full_seed_template_renders_with_separate_sheet_and_matches_output_contr
 
 def test_sheet_is_versioned_hashed_and_does_not_assign_school_year(parameters):
     sheet = load_educational_sheet(parameters.content_key())
-    assert sheet.referencia.version == 1 and sheet.referencia.nivel_mcer == "A1"
+    assert sheet.referencia.version == 1
+    assert sheet.referencia.nivel_mcer == "A1"
     assert sheet.referencia.sha256 == sha256(sheet.contenido.encode()).hexdigest()
     for heading in ["Objetivos", "Reglas", "Ejemplos", "Errores", "Restricciones"]:
         assert heading.lower() in sheet.contenido.lower()
@@ -96,8 +99,9 @@ def test_sheet_is_versioned_hashed_and_does_not_assign_school_year(parameters):
     [("past-simple", "A1", 1), ("present-simple", "B2", 1), ("present-simple", "A1", 3)],
 )
 def test_unknown_sheet_has_no_fallback(topic, level, version):
+    content_key = ContentKey(codigo_tema=topic, nivel_mcer=level, version=version)
     with pytest.raises(ValueError, match="No existe"):
-        load_educational_sheet(ContentKey(codigo_tema=topic, nivel_mcer=level, version=version))
+        load_educational_sheet(content_key)
 
 
 @pytest.mark.parametrize("topic", ["../present-simple", "/etc/passwd", "present-simple/A1", "a.b"])
@@ -145,17 +149,17 @@ def test_declared_variables_must_match_template(parameters):
         validate_generation_template(prompt)
     prompt = initial_generation_prompt()
     prompt.activo = False
+    sheet = load_educational_sheet(parameters.content_key())
     with pytest.raises(ValueError, match="activa"):
-        render_generation_prompt(
-            prompt, parameters, load_educational_sheet(parameters.content_key())
-        )
+        render_generation_prompt(prompt, parameters, sheet)
 
 
 def test_ficha_scope_must_match_generation_parameters(parameters):
     sheet = load_educational_sheet(parameters.content_key())
     parameters.nivel_mcer = "B2"
+    prompt = initial_generation_prompt()
     with pytest.raises(ValueError, match="parámetros"):
-        render_generation_prompt(initial_generation_prompt(), parameters, sheet)
+        render_generation_prompt(prompt, parameters, sheet)
 
 
 @pytest.mark.parametrize("count", [0, 51, True, "10"])
@@ -193,7 +197,8 @@ def test_runtime_reads_database_prompt_and_never_falls_back_to_seed(api, paramet
     with pytest.raises(ValueError, match="identificador"):
         client.portal.call(load_generation_prompt, client.app.state.database, {"$ne": None})
     prompt = client.portal.call(load_generation_prompt, client.app.state.database, SUBJECT_ID)
-    assert prompt.nombre == "generacion_banco" and prompt.version == 2
+    assert prompt.nombre == "generacion_banco"
+    assert prompt.version == 2
     db.Prompts.update_one(
         {"_id": prompt.id},
         {
@@ -317,3 +322,28 @@ def test_controlled_activation_of_v2_and_repeated_seed(api):
         client.portal.call(load_generation_prompt, client.app.state.database, SUBJECT_ID).version
         == 2
     )
+
+
+@pytest.mark.parametrize(
+    "content, remaining, examples",
+    [
+        (
+            "Intro\n## Ejemplos revisados\nExample\n## Reglas\nRule",
+            "Intro\n## Reglas\nRule",
+            "Example\n",
+        ),
+        ("Intro\n## Ejemplos revisados\nExample", "Intro\n", "Example"),
+        ("Intro\n## Reglas\nRule", "Intro\n## Reglas\nRule", ""),
+        (
+            "## Ejemplos revisados\nExample\n### Nota\nDetail\n# Otro\n## Fin\nEnd",
+            "## Fin\nEnd",
+            "Example\n### Nota\nDetail\n# Otro\n",
+        ),
+    ],
+)
+def test_reviewed_examples_section_boundaries(content, remaining, examples):
+    from app.prompts import separate_reviewed_examples
+
+    actual_content, actual_examples = separate_reviewed_examples(content)
+    assert actual_content == remaining
+    assert actual_examples == examples

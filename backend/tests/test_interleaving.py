@@ -68,5 +68,6 @@ def test_ties_have_fixed_order_and_empty_batch_is_safe():
 def test_unlabelled_legacy_questions_are_not_silently_dropped():
     legacy = question("afirmativa", 1)
     legacy.pop("modalidad")
+    questions_to_interleave = [GeneratedBankQuestion.model_validate(legacy)]
     with pytest.raises(ValueError, match="modalidad válida"):
-        interleave_modalities([GeneratedBankQuestion.model_validate(legacy)])
+        interleave_modalities(questions_to_interleave)

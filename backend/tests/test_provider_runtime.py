@@ -167,8 +167,10 @@ def test_controlled_cycle_dry_run_then_single_job_preserves_cursors(api, registr
 
         provider.generate = fail
     report = asyncio.run(run_once(settings, user, provider=provider))
-    assert report["ejecutado"] is False and report["restantes"] == 0
-    assert not provider.requests and db.Bancos.find_one()["reposicion"] is None
+    assert report["ejecutado"] is False
+    assert report["restantes"] == 0
+    assert not provider.requests
+    assert db.Bancos.find_one()["reposicion"] is None
     report = asyncio.run(run_once(settings, user, execute=True, provider=provider))
     assert report["estado"] == ("error" if failure else "completada")
     assert json.loads(json.dumps(report))["metricas"]["prompt_version"] == 4
@@ -177,7 +179,8 @@ def test_controlled_cycle_dry_run_then_single_job_preserves_cursors(api, registr
     assert db.BancoEjercicios.count_documents({}) == (10 if failure else 40)
     if not failure:
         report = asyncio.run(run_once(settings, user, execute=True, provider=provider))
-        assert report["ejecutado"] is False and report["restantes"] == 30
+        assert report["ejecutado"] is False
+        assert report["restantes"] == 30
         assert len(provider.requests) == 1
 
 
@@ -185,5 +188,6 @@ def test_controlled_cycle_dry_run_then_single_job_preserves_cursors(api, registr
 def test_preview_cannot_run_with_automatic_refill_enabled(api):
     from scripts.preview_generation import preview
 
+    operation = preview(configured(api[2], bank_refill_enabled=True), None, 5)
     with pytest.raises(ValueError):
-        asyncio.run(preview(configured(api[2], bank_refill_enabled=True), None, 5))
+        asyncio.run(operation)

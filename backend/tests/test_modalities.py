@@ -176,7 +176,8 @@ def test_legacy_generation_does_not_require_a_modality_policy(api, monkeypatch):
     before = snapshot(settings)
     report = asyncio.run(preview(settings, LegacyProvider(), 5, complete_batch=True))
     assert report["distribucion_objetivo"] is None
-    assert report["lote_completo"] and report["numero_llamadas"] == 1
+    assert report["lote_completo"]
+    assert report["numero_llamadas"] == 1
     assert snapshot(settings) == before
 
 
@@ -274,8 +275,10 @@ def test_v4_distribution_rounds_and_atomic_publication(api, quantity):
         ObjectId(),
     )
     target = modality_distribution(quantity, "present-simple", "A1")
-    assert params.distribucion == target and trace.ficha.version == 2
-    assert "doesn't like" in text and "interrogativa" in text
+    assert params.distribucion == target
+    assert trace.ficha.version == 2
+    assert "doesn't like" in text
+    assert "interrogativa" in text
     assert "modalidad" in generation_output_schema(params)["$defs"]["ModalBankQuestion"]["required"]
 
     class Provider:
@@ -310,15 +313,15 @@ def test_v4_distribution_rounds_and_atomic_publication(api, quantity):
         "negativa": 1,
         "interrogativa": 0,
     }
-    assert report["distribucion_final"] == target and report["lote_completo"]
+    assert report["distribucion_final"] == target
+    assert report["lote_completo"]
     wrong = copy.deepcopy(report["preguntas"])
     wrong[0]["modalidad"] = "otra"
     with pytest.raises(ValidationError):
         validate_generation_output({"preguntas": wrong}, params)
+    invalid_fields = {"preguntas": [question("afirmativa", i) for i in range(quantity)]}
     with pytest.raises(ValueError):
-        validate_generation_output(
-            {"preguntas": [question("afirmativa", i) for i in range(quantity)]}, params
-        )
+        validate_generation_output(invalid_fields, params)
     refiller = BankRefiller(client.app.state.database, settings, provider)
     client.portal.call(refiller.request, bank.id, 11)
     claimed = client.portal.call(refiller.claim)
@@ -333,18 +336,13 @@ def test_v4_distribution_rounds_and_atomic_publication(api, quantity):
         preguntas_recibidas=quantity,
         preguntas_validas=quantity,
     )
+    output = GenerationOutput(preguntas=[question("afirmativa", i) for i in range(quantity)])
     with pytest.raises(IncompleteBatch):
-        client.portal.call(
-            refiller.publish,
-            claimed,
-            GenerationOutput(preguntas=[question("afirmativa", i) for i in range(quantity)]),
-            metrics,
-        )
+        client.portal.call(refiller.publish, claimed, output, metrics)
     assert database.BancoEjercicios.count_documents({}) == 11
+    incomplete_output = GenerationOutput(preguntas=report["preguntas"][:-1])
     with pytest.raises(IncompleteBatch):
-        client.portal.call(
-            refiller.publish, claimed, GenerationOutput(preguntas=report["preguntas"][:-1]), metrics
-        )
+        client.portal.call(refiller.publish, claimed, incomplete_output, metrics)
     assert database.BancoEjercicios.count_documents({}) == 11
     assert client.portal.call(
         refiller.publish, claimed, GenerationOutput(preguntas=report["preguntas"]), metrics

@@ -45,7 +45,8 @@ def test_snapshot_privacy_origin_persistence_and_seed(practice):
     assert test["resultados"] is None
     assert all(set(q) == {"pregunta_id", "formato", "enunciado"} for q in test["preguntas"])
     stored = db.Tests.find_one({"_id": ObjectId(test["id"])})
-    assert stored["origen"] == "banco" and len(stored["origenes_preguntas"]) == 10
+    assert stored["origen"] == "banco"
+    assert len(stored["origenes_preguntas"]) == 10
     answers = {
         "respuestas": [
             {
@@ -58,7 +59,8 @@ def test_snapshot_privacy_origin_persistence_and_seed(practice):
     db.BancoEjercicios.delete_many({})
     result = client.post(f"/tests/{test['id']}/respuestas", json=answers, headers=headers)
     assert result.status_code == 200
-    assert result.json()["aciertos"] == 10 and result.json()["puntuacion"] == 10
+    assert result.json()["aciertos"] == 10
+    assert result.json()["puntuacion"] == 10
     assert client.get(f"/tests/{test['id']}", headers=headers).json() == result.json()
     before = db.Tests.find_one({"_id": stored["_id"]})
     client.portal.call(seed_database, client.app.state.database)
@@ -185,7 +187,8 @@ def test_deterministic_grader(answer, sensitive, accepted, correct):
 def test_pending_resume_discard_and_completed_protection(practice):
     client, db, headers, test, topic = practice
     found = client.get("/tests/pendiente", params={"tema_id": topic}, headers=headers)
-    assert found.status_code == 200 and found.json() == test
+    assert found.status_code == 200
+    assert found.json() == test
     assert db.Tests.count_documents({}) == 1
     assert client.post("/tests", json={"tema_id": topic}, headers=headers).status_code == 409
     assert client.delete(f"/tests/{test['id']}", headers=headers).status_code == 200
@@ -307,7 +310,8 @@ def test_legacy_duplicate_migration_preserves_completed_and_oldest(practice):
     assert db.Tests.find_one({"_id": original["_id"]}) == original
     assert db.Tests.find_one({"_id": completed["_id"]}) == completed
     index = db.Tests.index_information()["pending_user_topic_unique"]
-    assert index["unique"] and index["partialFilterExpression"] == {"estado": "pendiente"}
+    assert index["unique"]
+    assert index["partialFilterExpression"] == {"estado": "pendiente"}
 
 
 def test_discard_racing_with_submission_never_removes_completed(practice):
@@ -344,7 +348,8 @@ def test_draft_updates_and_recovery_without_solutions(practice):
         response = client.patch(
             url, json={"pregunta_id": question, "respuesta_dada": answer}, headers=headers
         )
-        assert response.status_code == 200 and response.json()["respuesta_dada"] == answer
+        assert response.status_code == 200
+        assert response.json()["respuesta_dada"] == answer
     client.patch(url, json={"pregunta_id": qid(test), "respuesta_dada": ""}, headers=headers)
     loaded = client.get("/tests/pendiente", params={"tema_id": topic}, headers=headers).json()
     assert loaded["id"] == test["id"]
@@ -352,7 +357,8 @@ def test_draft_updates_and_recovery_without_solutions(practice):
         qid(test): "",
         qid(test, 1): "$literal",
     }
-    assert "solucion" not in str(loaded) and loaded["resultados"] is None
+    assert "solucion" not in str(loaded)
+    assert loaded["resultados"] is None
     assert db.Tests.count_documents({}) == 1
     assert db.Tests.find_one()["respuestas_alumno"] == []
 
@@ -422,7 +428,8 @@ def test_submission_uses_current_answers_and_removes_draft(practice):
     url = f"/tests/{test['id']}/borrador"
     client.patch(url, json={"pregunta_id": qid(test), "respuesta_dada": "play"}, headers=headers)
     result = client.post(f"/tests/{test['id']}/respuestas", json=payload(test), headers=headers)
-    assert result.status_code == 200 and result.json()["aciertos"] == 0
+    assert result.status_code == 200
+    assert result.json()["aciertos"] == 0
     assert result.json()["respuestas_borrador"] == []
     completed = db.Tests.find_one()
     assert "respuestas_borrador" not in completed

@@ -69,7 +69,8 @@ def test_v4_two_cursors_single_job_and_exact_publication(
             return
         wait_for(lambda: sum(len(p.requests) for p in providers) == 1)
         job = database.Bancos.find_one()["reposicion"]
-        assert job["cantidad"] == 30 and job["estado"] == "en_curso"
+        assert job["cantidad"] == 30
+        assert job["estado"] == "en_curso"
         published_before = list(database.BancoEjercicios.find().sort("secuencia", 1))
         attempts_before = list(database.Tests.find().sort("_id", 1))
         for c in clients:
@@ -142,10 +143,12 @@ def test_exhausted_while_pending_keeps_cursor_and_resumes_after_publication(api,
         assert complete(app, headers, first).status_code == 200
         progress = list(database.Progreso.find())
         exhausted = create(app, headers, topic)
-        assert exhausted.status_code == 409 and exhausted.json()["codigo"] == "banco_reponiendo"
+        assert exhausted.status_code == 409
+        assert exhausted.json()["codigo"] == "banco_reponiendo"
         assert exhausted.json()["detail"] == "Estamos preparando más preguntas para este tema"
         assert list(database.Progreso.find()) == progress
-        assert not provider.requests and database.Tests.count_documents({}) == 1
+        assert not provider.requests
+        assert database.Tests.count_documents({}) == 1
         app.portal.call(app.app.state.refiller.start)
         wait_for(lambda: len(provider.requests) == 1)
         in_progress = create(app, headers, topic)

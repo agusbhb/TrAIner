@@ -37,7 +37,8 @@ def test_registration_persistence_and_profile(api, registration):
     token_response = login(client, registration)
     assert token_response.status_code == 200
     token = token_response.json()
-    assert token["token_type"] == "bearer" and token["expires_in"] == 1800
+    assert token["token_type"] == "bearer"
+    assert token["expires_in"] == 1800
     claims = jwt.decode(
         token["access_token"], settings.jwt_secret.get_secret_value(), algorithms=["HS256"]
     )
@@ -217,7 +218,8 @@ def test_catalog_health_cors_and_openapi(api):
     assert catalog.status_code == 200
     assert catalog.json()[0]["nombre"] == "Inglés"
     assert catalog.json()[0]["niveles"][0]["temas"][0]["nombre"] == "Present Simple"
-    assert "solucion" not in catalog.text and "contenido_prompt" not in catalog.text
+    assert "solucion" not in catalog.text
+    assert "contenido_prompt" not in catalog.text
     assert set(database.list_collection_names()) == {
         "Usuarios",
         "Asignaturas",
@@ -250,7 +252,8 @@ def test_health_unavailable_returns_503(api, monkeypatch):
 
     monkeypatch.setattr(type(client.app.state.database), "command", unavailable)
     response = client.get("/health")
-    assert response.status_code == 503 and response.json() == {"status": "unavailable"}
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
 
 
 def test_seed_repeated_preserves_ids_manual_changes_users_and_tests(api, registration):

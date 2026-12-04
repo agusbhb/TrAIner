@@ -25,7 +25,8 @@ def test_empty_database_seed_and_indexes_are_idempotent(api):
     assert all(q["origen"] == "manual" for q in db.BancoEjercicios.find())
     prompt = db.Prompts.find_one({"activo": True})
     expected = initial_generation_prompt()
-    assert prompt["version"] == 2 and prompt["nombre"] == "generacion_banco"
+    assert prompt["version"] == 2
+    assert prompt["nombre"] == "generacion_banco"
     assert prompt["contenido_prompt"] == expected.contenido_prompt
     assert prompt["variables_requeridas"] == expected.variables_requeridas
     assert db.Prompts.count_documents({"nombre": "generacion_banco", "version": 1}) == 0
@@ -116,7 +117,8 @@ def test_legacy_snapshots_remain_readable_and_gradable(api, registration):
         ]
     }
     result = client.post(f"/tests/{test['id']}/respuestas", json=answers, headers=headers)
-    assert result.status_code == 200 and result.json()["aciertos"] == 10
+    assert result.status_code == 200
+    assert result.json()["aciertos"] == 10
 
 
 @pytest.mark.parametrize("with_documents", [True, False])
@@ -135,8 +137,9 @@ def test_legacy_database_is_rejected_before_writes(mongo_client, with_documents)
         jwt_secret="isolated-test-secret-" + uuid4().hex,
     )
     try:
+        application = create_app(settings)
         with pytest.raises(ValueError, match="Banco antiguo"):
-            with TestClient(create_app(settings)):
+            with TestClient(application):
                 pass
         assert list(db.BancoEjercicios.find()) == before
         assert db.list_collection_names() == ["BancoEjercicios"]

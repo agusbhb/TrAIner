@@ -205,6 +205,126 @@ class GenerationBatch:
         return sum(r["duplicadas"] for r in self.rounds)
 
 
+def _new_round(result, remaining, distribution, round_offset):
+    return {
+        "ronda": round_offset + len(result.rounds) + 1,
+        "solicitadas": remaining,
+        "distribucion_solicitada": distribution,
+        "recibidas": None,
+        "duplicadas": 0,
+        "rechazadas_contrato": 0,
+        "rechazos_contrato": [],
+        "descartadas_cuota": 0,
+        "candidatas_acumuladas": len(result.questions),
+        "id_llamada": None,
+        "stop_reason": None,
+        "tokens_entrada": None,
+        "tokens_salida": None,
+        "coste_estimado_usd": None,
+        "error_codigo": "ronda_interrumpida",
+    }
+
+
+def _record_provider_failure(round_, error):
+    # Solo metadatos controlados; nunca mensajes, cuerpos ni cabeceras.
+    diagnostic = getattr(error, "diagnostic", None) or {}
+    for name in ("tokens_entrada", "tokens_salida", "preguntas_recibidas"):
+        value = diagnostic.get(name)
+        if type(value) is int and value >= 0:
+            round_["recibidas" if name == "preguntas_recibidas" else name] = value
+    for name in ("id_llamada", "stop_reason"):
+        if isinstance(diagnostic.get(name), str):
+            round_[name] = diagnostic[name][:200]
+    round_["error_codigo"] = "proveedor_error"
+
+
+def _validate_questions(payload, distribution):
+    valid = []
+    rejected = []
+    question_type = ModalBankQuestion if distribution is not None else GeneratedBankQuestion
+    for index, raw in enumerate(payload["preguntas"]):
+        try:
+            valid.append((index, question_type.model_validate(raw)))
+        except ValidationError as error:
+            rejected.append(
+                {
+                    "indice": index,
+                    "errores": question_contract_errors(error),
+                }
+            )
+    return valid, rejected
+
+
+def _select_candidates(result, valid, used, quantity):
+    duplicates = 0
+    overflow = 0
+    combined = list(result.questions)
+    for _, question in valid:
+        key = sentence_key(question.enunciado)
+        if key in used:
+            duplicates += 1
+            continue
+        if len(combined) >= quantity or (
+            result.distribution is not None
+            and modality_counts(combined)[question.modalidad]
+            >= result.distribution[question.modalidad]
+        ):
+            overflow += 1
+            continue
+        combined.append(question)
+        used.add(key)
+    return combined, duplicates, overflow
+
+
+async def _accept_round(database, bank, result, parameters, response, round_, quantity):
+    result.responses.append(response)
+    round_.update(
+        {
+            name: getattr(response, name)
+            for name in ("tokens_entrada", "tokens_salida", "coste_estimado_usd", "id_llamada")
+        }
+    )
+    raw_questions = response.payload.get("preguntas")
+    if isinstance(raw_questions, list):
+        round_["recibidas"] = len(raw_questions)
+    payload = validate_generation_envelope(response.payload)
+    valid, rejected = _validate_questions(payload, parameters.distribucion)
+    # Releer el banco para excluir también publicaciones concurrentes.
+    current = await database.BancoEjercicios.find({"banco_id": bank.id}, {"enunciado": 1}).to_list()
+    used = {sentence_key(q.enunciado) for q in result.questions} | {
+        sentence_key(q["enunciado"]) for q in current
+    }
+    combined, duplicates, overflow = _select_candidates(result, valid, used, quantity)
+    result.questions = (
+        await filter_bank_duplicates(database, bank.id, GenerationOutput(preguntas=combined))
+        if combined
+        else []
+    )
+    round_.update(
+        {
+            "solicitadas": parameters.cantidad,
+            "distribucion_solicitada": parameters.distribucion,
+            "recibidas": len(payload["preguntas"]),
+            "duplicadas": duplicates + len(combined) - len(result.questions),
+            "rechazadas_contrato": len(rejected),
+            "rechazos_contrato": rejected,
+            "descartadas_cuota": overflow,
+            "candidatas_acumuladas": len(result.questions),
+            "error_codigo": None,
+            "id_llamada": response.id_llamada,
+            "tokens_entrada": response.tokens_entrada,
+            "tokens_salida": response.tokens_salida,
+        }
+    )
+
+
+def _pending_distribution(result):
+    if result.distribution is None:
+        return None
+    counts = modality_counts(result.questions)
+    return {mode: target - counts[mode] for mode, target in result.distribution.items()}
+
+
 async def collect_generation_batch(
     database,
     bank,
@@ -229,12 +349,7 @@ async def collect_generation_batch(
             remaining,
             generation_id,
             [q.enunciado for q in result.questions],
-            {
-                mode: target - modality_counts(result.questions)[mode]
-                for mode, target in result.distribution.items()
-            }
-            if result.distribution is not None
-            else None,
+            _pending_distribution(result),
         )
         if result.trace is None:
             result.distribution = parameters.distribucion
@@ -243,127 +358,20 @@ async def collect_generation_batch(
         result.trace = trace
         if before_call is not None:
             await before_call()
-        round_ = {
-            "ronda": round_offset + len(result.rounds) + 1,
-            "solicitadas": remaining,
-            "distribucion_solicitada": parameters.distribucion,
-            "recibidas": None,
-            "duplicadas": 0,
-            "rechazadas_contrato": 0,
-            "rechazos_contrato": [],
-            "descartadas_cuota": 0,
-            "candidatas_acumuladas": len(result.questions),
-            "id_llamada": None,
-            "stop_reason": None,
-            "tokens_entrada": None,
-            "tokens_salida": None,
-            "coste_estimado_usd": None,
-            "error_codigo": "ronda_interrumpida",
-        }
+        round_ = _new_round(result, remaining, parameters.distribucion, round_offset)
         result.rounds.append(round_)
+        request = GenerationRequest(
+            str(generation_id),
+            text,
+            parameters,
+            generation_output_schema(parameters),
+            ronda=round_["ronda"],
+            validacion_parcial=True,
+        )
         try:
-            response = GenerationResponse.model_validate(
-                await provider.generate(
-                    GenerationRequest(
-                        str(generation_id),
-                        text,
-                        parameters,
-                        generation_output_schema(parameters),
-                        ronda=round_["ronda"],
-                        validacion_parcial=True,
-                    )
-                )
-            )
+            response = GenerationResponse.model_validate(await provider.generate(request))
         except Exception as error:
-            # Solo metadatos controlados; nunca mensajes, cuerpos ni cabeceras del proveedor.
-            diagnostic = getattr(error, "diagnostic", None) or {}
-            for key in ("tokens_entrada", "tokens_salida"):
-                value = diagnostic.get(key)
-                if type(value) is int and value >= 0:
-                    round_[key] = value
-            received = diagnostic.get("preguntas_recibidas")
-            if type(received) is int and received >= 0:
-                round_["recibidas"] = received
-            for key in ("id_llamada", "stop_reason"):
-                if isinstance(diagnostic.get(key), str):
-                    round_[key] = diagnostic[key][:200]
-            for name in ("tokens_entrada", "tokens_salida", "preguntas_recibidas"):
-                value = diagnostic.get(name)
-                if type(value) is int and value >= 0:
-                    round_["recibidas" if name == "preguntas_recibidas" else name] = value
-            for name in ("id_llamada", "stop_reason"):
-                if isinstance(diagnostic.get(name), str):
-                    round_[name] = diagnostic[name][:200]
-            round_["error_codigo"] = "proveedor_error"
+            _record_provider_failure(round_, error)
             raise
-        result.responses.append(response)
-        round_.update(
-            {
-                name: getattr(response, name)
-                for name in ("tokens_entrada", "tokens_salida", "coste_estimado_usd", "id_llamada")
-            }
-        )
-        raw_questions = response.payload.get("preguntas")
-        if isinstance(raw_questions, list):
-            round_["recibidas"] = len(raw_questions)
-        payload = validate_generation_envelope(response.payload)
-        valid = []
-        rejected = []
-        question_type = (
-            ModalBankQuestion if parameters.distribucion is not None else GeneratedBankQuestion
-        )
-        for index, raw in enumerate(payload["preguntas"]):
-            try:
-                valid.append((index, question_type.model_validate(raw)))
-            except ValidationError as error:
-                rejected.append(
-                    {
-                        "indice": index,
-                        "errores": question_contract_errors(error),
-                    }
-                )
-        accepted_keys = {sentence_key(q.enunciado) for q in result.questions}
-        duplicates = 0
-        overflow = 0
-        # Releer el banco para excluir también publicaciones concurrentes.
-        current = await database.BancoEjercicios.find(
-            {"banco_id": bank.id}, {"enunciado": 1}
-        ).to_list()
-        used = accepted_keys | {sentence_key(q["enunciado"]) for q in current}
-        combined = list(result.questions)
-        for _, question in valid:
-            key = sentence_key(question.enunciado)
-            if key in used:
-                duplicates += 1
-                continue
-            if len(combined) >= quantity or (
-                result.distribution is not None
-                and modality_counts(combined)[question.modalidad]
-                >= result.distribution[question.modalidad]
-            ):
-                overflow += 1
-                continue
-            combined.append(question)
-            used.add(key)
-        result.questions = (
-            await filter_bank_duplicates(database, bank.id, GenerationOutput(preguntas=combined))
-            if combined
-            else []
-        )
-        round_.update(
-            {
-                "solicitadas": remaining,
-                "distribucion_solicitada": parameters.distribucion,
-                "recibidas": len(payload["preguntas"]),
-                "duplicadas": duplicates + len(combined) - len(result.questions),
-                "rechazadas_contrato": len(rejected),
-                "rechazos_contrato": rejected,
-                "descartadas_cuota": overflow,
-                "candidatas_acumuladas": len(result.questions),
-                "error_codigo": None,
-                "id_llamada": response.id_llamada,
-                "tokens_entrada": response.tokens_entrada,
-                "tokens_salida": response.tokens_salida,
-            }
-        )
+        await _accept_round(database, bank, result, parameters, response, round_, quantity)
     return result

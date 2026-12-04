@@ -10,6 +10,8 @@ from app.http_tls import tls_context
 from app.models import AIModel
 from app.prompts import validate_generation_envelope, validate_generation_output
 
+CONTRACT_ERROR = "La respuesta de Anthropic incumple el contrato de generación"
+
 ENDPOINT = "https://api.anthropic.com/v1/messages"
 
 
@@ -88,13 +90,15 @@ class AnthropicProvider:
             "preguntas_recibidas": None,
             "preguntas_solicitadas": request.parameters.cantidad,
         }
+        response = await self.send(request, diagnostic)
+        parser = _ResponseParser(request, self.model.modelo, diagnostic, redact, self.capture_text)
+        data = parser.read_envelope(response)
+        blocks, texts, payload, json_error = parser.read_text(data)
+        parser.validate_message(data, blocks, texts, json_error)
+        validated_payload = parser.validate_payload(payload)
+        return parser.result(data, response, validated_payload)
 
-        def fail(field, rule, detail, **extra):
-            diagnostic["errores"] = [{"campo": field, "regla": rule, "detalle": detail, **extra}]
-            raise AnthropicError(
-                "La respuesta de Anthropic incumple el contrato de generación", diagnostic
-            ) from None
-
+    async def send(self, request, diagnostic):
         try:
             async with httpx.AsyncClient(
                 transport=self.transport,
@@ -130,21 +134,44 @@ class AnthropicProvider:
             raise AnthropicError(
                 "No se pudo conectar con Anthropic; revisa red y certificados", diagnostic
             ) from None
+        return response
+
+
+class _ResponseParser:
+    """Extraer diagnóstico antes de validar envoltorio, contrato y métricas."""
+
+    def __init__(self, request, model, diagnostic, redact, capture_text):
+        self.request = request
+        self.requested_model = model
+        self.diagnostic = diagnostic
+        self.redact = redact
+        self.capture_text = capture_text
+
+    def fail(self, field, rule, detail, **extra):
+        self.diagnostic["errores"] = [{"campo": field, "regla": rule, "detalle": detail, **extra}]
+        raise AnthropicError(CONTRACT_ERROR, self.diagnostic) from None
+
+    def read_envelope(self, response):
         request_id = response.headers.get("request-id")
-        diagnostic["id_llamada"] = redact(request_id)[:200] if request_id else None
+        self.diagnostic["id_llamada"] = self.redact(request_id)[:200] if request_id else None
         if response.status_code != 200:
             raise AnthropicError(
-                f"Anthropic devolvió HTTP {response.status_code}; no se ha reintentado", diagnostic
+                f"Anthropic devolvió HTTP {response.status_code}; no se ha reintentado",
+                self.diagnostic,
             )
         if len(response.content) > 1024 * 1024:
-            fail("respuesta_http", "tamano_maximo", "La respuesta supera 1 MiB")
+            self.fail("respuesta_http", "tamano_maximo", "La respuesta supera 1 MiB")
         try:
             data = response.json()
         except ValueError:
-            fail("respuesta_http", "json_valido", "El envoltorio HTTP no contiene JSON válido")
+            self.fail("respuesta_http", "json_valido", "El envoltorio HTTP no contiene JSON válido")
         if not isinstance(data, dict):
-            fail("respuesta_http", "objeto_message", "Se esperaba un objeto Messages")
+            self.fail("respuesta_http", "objeto_message", "Se esperaba un objeto Messages")
 
+        self.record_metadata(data)
+        return data
+
+    def record_metadata(self, data):
         for source, target in (
             ("model", "modelo_utilizado"),
             ("id", "id_llamada"),
@@ -152,7 +179,7 @@ class AnthropicProvider:
         ):
             value = data.get(source)
             if isinstance(value, str):
-                diagnostic[target] = redact(value)[:200]
+                self.diagnostic[target] = self.redact(value)[:200]
         usage = data.get("usage") or {}
         if isinstance(usage, dict):
             for source, target in (
@@ -161,7 +188,9 @@ class AnthropicProvider:
             ):
                 value = usage.get(source)
                 if type(value) is int and value >= 0:
-                    diagnostic[target] = value
+                    self.diagnostic[target] = value
+
+    def read_text(self, data):
         blocks = data.get("content")
         texts = (
             [
@@ -182,17 +211,24 @@ class AnthropicProvider:
                 payload = json.loads(text)
                 questions = payload.get("preguntas") if isinstance(payload, dict) else None
                 if isinstance(questions, list):
-                    diagnostic["preguntas_recibidas"] = len(questions)
+                    self.diagnostic["preguntas_recibidas"] = len(questions)
             except json.JSONDecodeError as error:
                 json_error = {"linea": error.lineno, "columna": error.colno}
             if self.capture_text is not None:
-                diagnostic.update(self.capture_text(redact(text), diagnostic))
+                self.diagnostic.update(self.capture_text(self.redact(text), self.diagnostic))
+        return blocks, texts, payload, json_error
+
+    def validate_message(self, data, blocks, texts, json_error):
         if data.get("type") != "message" or data.get("role") != "assistant" or "error" in data:
-            fail("respuesta_http", "objeto_message", "Se esperaba type=message y role=assistant")
-        if data.get("model") != self.model.modelo:
-            fail("model", "modelo_solicitado", "El modelo devuelto no coincide con el solicitado")
+            self.fail(
+                "respuesta_http", "objeto_message", "Se esperaba type=message y role=assistant"
+            )
+        if data.get("model") != self.requested_model:
+            self.fail(
+                "model", "modelo_solicitado", "El modelo devuelto no coincide con el solicitado"
+            )
         if data.get("stop_reason") != "end_turn":
-            fail("stop_reason", "end_turn", "Generación incompleta o rechazada")
+            self.fail("stop_reason", "end_turn", "Generación incompleta o rechazada")
         if (
             not isinstance(blocks, list)
             or len(blocks) != 1
@@ -200,46 +236,50 @@ class AnthropicProvider:
             or not isinstance(blocks[0], dict)
             or blocks[0].get("type") != "text"
         ):
-            fail("content", "un_bloque_texto", "Se requiere exactamente un bloque de texto")
+            self.fail("content", "un_bloque_texto", "Se requiere exactamente un bloque de texto")
         if json_error is not None:
-            fail(
+            self.fail(
                 "content.0.text",
                 "json_valido",
                 "El texto del modelo no contiene JSON válido",
                 **json_error,
             )
+
+    def validate_payload(self, payload):
         try:
             validated_payload = (
                 validate_generation_envelope(payload)
-                if request.validacion_parcial
-                else validate_generation_output(payload, request.parameters).model_dump()
+                if self.request.validacion_parcial
+                else validate_generation_output(payload, self.request.parameters).model_dump()
             )
         except ValidationError as error:
-            diagnostic["errores"] = validation_details(error, redact)
-            raise AnthropicError(
-                "La respuesta de Anthropic incumple el contrato de generación", diagnostic
-            ) from None
+            self.diagnostic["errores"] = validation_details(error, self.redact)
+            raise AnthropicError(CONTRACT_ERROR, self.diagnostic) from None
         except ValueError:
-            if request.validacion_parcial:
-                fail(
+            if self.request.validacion_parcial:
+                self.fail(
                     "preguntas",
                     "estructura_global",
                     "JSON global no interpretable como lote de preguntas",
                 )
-            if diagnostic["preguntas_recibidas"] == request.parameters.cantidad:
-                fail(
+            if self.diagnostic["preguntas_recibidas"] == self.request.parameters.cantidad:
+                self.fail(
                     "preguntas.modalidad",
                     "distribucion_exacta",
                     "La distribución de modalidades no coincide con la solicitada",
-                    esperadas=request.parameters.distribucion,
+                    esperadas=self.request.parameters.distribucion,
                 )
-            fail(
+            self.fail(
                 "preguntas",
                 "cantidad_exacta",
                 "El lote no contiene la cantidad solicitada",
-                esperadas=request.parameters.cantidad,
-                recibidas=diagnostic["preguntas_recibidas"],
+                esperadas=self.request.parameters.cantidad,
+                recibidas=self.diagnostic["preguntas_recibidas"],
             )
+        return validated_payload
+
+    def result(self, data, response, validated_payload):
+        usage = data.get("usage") or {}
         try:
             return GenerationResponse(
                 payload=validated_payload,
@@ -252,9 +292,7 @@ class AnthropicProvider:
                 coste_estimado_usd=None,
             )
         except ValidationError as error:
-            diagnostic["errores"] = validation_details(error, redact, prefix="metadatos.")
-            raise AnthropicError(
-                "La respuesta de Anthropic incumple el contrato de generación", diagnostic
-            ) from None
+            self.diagnostic["errores"] = validation_details(error, self.redact, prefix="metadatos.")
+            raise AnthropicError(CONTRACT_ERROR, self.diagnostic) from None
         except (KeyError, IndexError, TypeError, ValueError, AttributeError):
-            fail("usage", "metadatos_validos", "Los metadatos de la respuesta no son válidos")
+            self.fail("usage", "metadatos_validos", "Los metadatos de la respuesta no son válidos")

@@ -134,32 +134,39 @@ class ModalBankQuestion(GeneratedBankQuestion):
             raise ValueError("El enunciado no debe contener etiquetas de modalidad")
         answers = [a.strip().casefold() for a in self.solucion.respuestas_aceptadas]
         if self.modalidad == "interrogativa":
-            if not re.match(
-                r"^(?:(?:What|Where|When|How often)\s+)?___(?:\s|$)",
-                self.enunciado.lstrip(),
-                re.IGNORECASE,
-            ) or not self.enunciado.rstrip().endswith("?"):
-                raise ValueError(
-                    "La interrogativa requiere hueco auxiliar tras partícula A1 opcional y signo ?"
-                )
-            if any(a not in ("do", "does") for a in answers):
-                raise ValueError("La interrogativa admite solo el auxiliar Do/Does")
+            self.validate_interrogative(answers)
         elif self.modalidad == "negativa":
-            if self.enunciado.rstrip().endswith("?") or any(
-                re.fullmatch(r"(?:do not|does not|don't|doesn't) [a-z]+", a) is None
-                for a in answers
-            ):
-                raise ValueError(
-                    "La negativa requiere auxiliar negativo y verbo base en la solución"
-                )
-            for answer in answers:
-                expanded = answer.replace("doesn't ", "does not ").replace("don't ", "do not ")
-                contracted = expanded.replace("does not ", "doesn't ").replace("do not ", "don't ")
-                if expanded not in answers or contracted not in answers:
-                    raise ValueError("Declarar la variante contraída y la no contraída")
-        elif self.enunciado.rstrip().endswith("?") or any(" " in a or "'" in a for a in answers):
-            raise ValueError("La afirmativa requiere una forma verbal simple")
+            self.validate_negative(answers)
+        else:
+            self.validate_affirmative(answers)
         return self
+
+    def validate_interrogative(self, answers):
+        if not re.match(
+            r"^(?:(?:What|Where|When|How often)\s+)?___(?:\s|$)",
+            self.enunciado.lstrip(),
+            re.IGNORECASE,
+        ) or not self.enunciado.rstrip().endswith("?"):
+            raise ValueError(
+                "La interrogativa requiere hueco auxiliar tras partícula A1 opcional y signo ?"
+            )
+        if any(a not in ("do", "does") for a in answers):
+            raise ValueError("La interrogativa admite solo el auxiliar Do/Does")
+
+    def validate_negative(self, answers):
+        if self.enunciado.rstrip().endswith("?") or any(
+            re.fullmatch(r"(?:do not|does not|don't|doesn't) [a-z]+", a) is None for a in answers
+        ):
+            raise ValueError("La negativa requiere auxiliar negativo y verbo base en la solución")
+        for answer in answers:
+            expanded = answer.replace("doesn't ", "does not ").replace("don't ", "do not ")
+            contracted = expanded.replace("does not ", "doesn't ").replace("do not ", "don't ")
+            if expanded not in answers or contracted not in answers:
+                raise ValueError("Declarar la variante contraída y la no contraída")
+
+    def validate_affirmative(self, answers):
+        if self.enunciado.rstrip().endswith("?") or any(" " in a or "'" in a for a in answers):
+            raise ValueError("La afirmativa requiere una forma verbal simple")
 
 
 class ModalGenerationOutput(GenerationOutput):

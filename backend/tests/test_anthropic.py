@@ -68,7 +68,8 @@ def test_one_request_tls_headers_schema_and_metrics(settings, generation, monkey
     def client(**kwargs):
         assert kwargs["verify"].verify_mode == ssl.CERT_REQUIRED
         assert kwargs["verify"].check_hostname is True
-        assert kwargs["trust_env"] is False and kwargs["follow_redirects"] is False
+        assert kwargs["trust_env"] is False
+        assert kwargs["follow_redirects"] is False
         clients.append(kwargs)
         return original(**kwargs)
 
@@ -127,8 +128,9 @@ def test_http_errors_do_not_retry_redirect_or_expose_secrets(settings, generatio
             headers={"location": "https://other.invalid"},
         )
 
+    operation = AnthropicProvider(settings, httpx.MockTransport(handler)).generate(generation)
     with pytest.raises(AnthropicError, match=f"HTTP {status}") as error:
-        asyncio.run(AnthropicProvider(settings, httpx.MockTransport(handler)).generate(generation))
+        asyncio.run(operation)
     assert len(calls) == 1
     assert settings.anthropic_api_key.get_secret_value() not in str(error.value)
 
@@ -141,8 +143,9 @@ def test_network_errors_are_sanitized_and_not_retried(settings, generation, kind
         calls.append(request)
         raise kind(settings.anthropic_api_key.get_secret_value(), request=request)
 
+    operation = AnthropicProvider(settings, httpx.MockTransport(handler)).generate(generation)
     with pytest.raises(AnthropicError) as error:
-        asyncio.run(AnthropicProvider(settings, httpx.MockTransport(handler)).generate(generation))
+        asyncio.run(operation)
     assert len(calls) == 1
     assert settings.anthropic_api_key.get_secret_value() not in str(error.value)
 
@@ -185,26 +188,20 @@ def test_invalid_output_is_rejected_by_original_contract(settings, generation, c
         else:
             payload["preguntas"][0]["respuesta_principal"] = "x" * 201
         data["content"][0]["text"] = json.dumps(payload)
+    operation = AnthropicProvider(
+        settings, httpx.MockTransport(lambda request: httpx.Response(200, json=data))
+    ).generate(generation)
     with pytest.raises(AnthropicError):
-        asyncio.run(
-            AnthropicProvider(
-                settings, httpx.MockTransport(lambda request: httpx.Response(200, json=data))
-            ).generate(generation)
-        )
+        asyncio.run(operation)
 
 
 def test_key_required_and_model_configurable(settings, generation):
     for key in (None, "", "CHANGE_ME_ANTHROPIC_API_KEY"):
+        provider_settings = Settings(
+            _env_file=None, **{**settings.model_dump(), "anthropic_api_key": key}
+        )
         with pytest.raises(AnthropicError):
-            AnthropicProvider(
-                Settings(
-                    _env_file=None,
-                    **{
-                        **settings.model_dump(),
-                        "anthropic_api_key": key,
-                    },
-                )
-            )
+            AnthropicProvider(provider_settings)
     alternate = Settings(
         _env_file=None,
         **{
@@ -216,8 +213,9 @@ def test_key_required_and_model_configurable(settings, generation):
         alternate, httpx.MockTransport(lambda request: httpx.Response(200, json=body(alternate)))
     )
     assert asyncio.run(provider.generate(generation)).modelo_utilizado == alternate.anthropic_model
+    invalid_fields = {**settings.model_dump(), "anthropic_model": "other/model"}
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, **{**settings.model_dump(), "anthropic_model": "other/model"})
+        Settings(_env_file=None, **invalid_fields)
 
 
 def test_cli_uses_only_direct_anthropic_adapter(settings, monkeypatch, capsys):
@@ -233,7 +231,8 @@ def test_cli_uses_only_direct_anthropic_adapter(settings, monkeypatch, capsys):
     monkeypatch.setattr(cli, "preview", preview)
     monkeypatch.setattr("sys.argv", ["preview", "--cantidad", "5"])
     cli.main()
-    assert isinstance(calls[0][1], AnthropicProvider) and calls[0][2] == 5
+    assert isinstance(calls[0][1], AnthropicProvider)
+    assert calls[0][2] == 5
     assert "solo_revision_sin_publicar" in capsys.readouterr().out
 
 
@@ -263,8 +262,10 @@ def test_preview_uses_mongodb_prompt_once_and_changes_no_data(api):
     report = asyncio.run(
         preview(settings, AnthropicProvider(settings, httpx.MockTransport(handler)), 5)
     )
-    assert len(calls) == 1 and len(report["preguntas"]) == 5
-    assert report["prompt_version"] == 2 and report["id_llamada"] == "msg_test_123"
+    assert len(calls) == 1
+    assert len(report["preguntas"]) == 5
+    assert report["prompt_version"] == 2
+    assert report["id_llamada"] == "msg_test_123"
     assert report["estado"] == "solo_revision_sin_publicar"
     assert snapshot(settings) == before
     assert settings.anthropic_api_key.get_secret_value() not in json.dumps(report)
@@ -306,8 +307,9 @@ def test_failure_diagnostics_preserve_metadata_and_exact_rule(
     provider = AnthropicProvider(
         settings, httpx.MockTransport(lambda request: httpx.Response(200, json=data))
     )
+    operation = provider.generate(replace(generation, ronda=2))
     with pytest.raises(AnthropicError) as error:
-        asyncio.run(provider.generate(replace(generation, ronda=2)))
+        asyncio.run(operation)
     diagnostic = error.value.diagnostic
     assert diagnostic["ronda"] == 2
     assert diagnostic["modelo_utilizado"] == settings.anthropic_model
@@ -345,8 +347,9 @@ def test_optional_capture_saves_only_text_and_redacts_key(settings, generation, 
         capture_text=text_capture(tmp_path / ".tools", captures),
     )
     if invalid:
+        operation = provider.generate(generation)
         with pytest.raises(AnthropicError) as error:
-            asyncio.run(provider.generate(generation))
+            asyncio.run(operation)
         assert secret not in json.dumps(error.value.diagnostic)
     else:
         asyncio.run(provider.generate(generation))
@@ -369,8 +372,9 @@ def test_capture_write_failure_does_not_mask_validation(settings, generation, tm
         httpx.MockTransport(lambda request: httpx.Response(200, json=data)),
         capture_text=text_capture(directory, []),
     )
+    operation = provider.generate(generation)
     with pytest.raises(AnthropicError) as error:
-        asyncio.run(provider.generate(generation))
+        asyncio.run(operation)
     assert error.value.diagnostic["errores"][0]["campo"] == "stop_reason"
     assert "aviso_guardado" in error.value.diagnostic
 
@@ -459,12 +463,11 @@ def test_thirty_questions_report_exact_failing_question(settings, generation):
     ]
     questions[17]["distractores"] = ["plays", "playing"]
     data["content"][0]["text"] = json.dumps({"preguntas": questions})
+    operation = AnthropicProvider(
+        settings, httpx.MockTransport(lambda request: httpx.Response(200, json=data))
+    ).generate(generation)
     with pytest.raises(AnthropicError) as error:
-        asyncio.run(
-            AnthropicProvider(
-                settings, httpx.MockTransport(lambda request: httpx.Response(200, json=data))
-            ).generate(generation)
-        )
+        asyncio.run(operation)
     diagnostic = error.value.diagnostic
     assert diagnostic["preguntas_recibidas"] == diagnostic["preguntas_solicitadas"] == 30
     assert diagnostic["errores"][0]["campo"] == "preguntas.17"

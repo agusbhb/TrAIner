@@ -87,12 +87,14 @@ def test_v3_separates_examples_and_excludes_all_ten_bank_sentences(v3):
     )
     existing = [q["enunciado"] for q in database.BancoEjercicios.find().sort("secuencia", 1)]
     assert trace.prompt_version == 3
-    assert exclusions(prompt) == existing and len(existing) == 10
+    assert exclusions(prompt) == existing
+    assert len(existing) == 10
     pedagogical = prompt.split("<enunciados_excluidos>")[0]
     assert all(sentence_key(text) not in sentence_key(pedagogical) for text in existing)
     assert "My sister ___ (study) English on Mondays." in pedagogical
     assert "No copies sus enunciados" in prompt
-    assert "distractores" in prompt and "Cantidad exacta de preguntas: 5" in prompt
+    assert "distractores" in prompt
+    assert "Cantidad exacta de preguntas: 5" in prompt
 
 
 def test_seed_and_atomic_activation_preserve_versions_and_remain_idempotent(v3):

@@ -47,7 +47,8 @@ def test_preview_thirty_keeps_twenty_nine_and_retries_only_invalid_modality(
     before = snapshot(settings)
     report = asyncio.run(preview(settings, provider, 30, complete_batch=True))
     assert snapshot(settings) == before
-    assert report["lote_completo"] and report["preguntas_candidatas"] == 30
+    assert report["lote_completo"]
+    assert report["preguntas_candidatas"] == 30
     assert report["candidatas_primera_ronda"] == 29
     assert report["numero_llamadas"] == expected_calls
     assert report["preguntas_rechazadas_contrato"] == len(bad_rounds)
@@ -100,6 +101,7 @@ def test_invalid_global_structure_stays_a_clear_error(api, payload):
             return GenerationResponse(payload=payload) if isinstance(payload, dict) else payload
 
     before = snapshot(settings)
+    operation = preview(settings, Provider(), 5, complete_batch=True)
     with pytest.raises(ValueError):
-        asyncio.run(preview(settings, Provider(), 5, complete_batch=True))
+        asyncio.run(operation)
     assert snapshot(settings) == before

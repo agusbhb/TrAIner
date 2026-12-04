@@ -2941,3 +2941,86 @@ Fuentes primarias:
 - https://pymongo.readthedocs.io/en/4.18.3/changelog.html
 - https://pip.pypa.io/en/stable/news/
 - https://github.com/capricorn86/happy-dom/releases/tag/v21.0.4
+
+
+## 2026-12-04 — Correcciones de SonarCloud del PR 3 sin cambios funcionales
+
+### Objetivo y diagnóstico verificable
+Se consultó de solo lectura el listado público real de SonarCloud del PR 3
+(proyecto agusbhb_tfg-english-app): 85 incidencias, incluidas las 13 altas
+(siete S1192 y seis S3776). El Quality Gate remoto anterior falla por fiabilidad C;
+no se ejecuta ni se da por superado un análisis remoto nuevo en esta tarea.
+
+### Cambios implementados
+- S5850/S6019: se sustituye el delimitador de la sección «Ejemplos revisados»
+  por dos búsquedas de encabezados. El límite es el siguiente encabezado exacto
+  de nivel dos o el fin del documento; los niveles uno/tres y otros contenidos
+  internos permanecen dentro de la sección. No se convierte el cuantificador
+  no codicioso en codicioso. Se elimina la alternancia ambigua del delimitador.
+  No se modifica ningún texto de prompt ni ficha pedagógica.
+- S9073: separadas las 44 aserciones compuestas reportadas, más once del mismo
+  patrón observadas durante la revisión. Se conservan todas las condiciones.
+- S5778: la preparación se extrae de los 20 bloques reportados y de otros once
+  con llamadas anidadas del mismo patrón. Cada bloque conserva la operación que
+  debe fallar; no se eliminan escenarios ni se amplían las excepciones aceptadas.
+- S1192: constantes locales para el mensaje de contrato Anthropic, las cinco
+  rutas de campos de reposición y la etapa MongoDB $match. No existían constantes
+  equivalentes reutilizables; no se crea una abstracción de consultas adicional.
+- S3776: AnthropicProvider.generate separa transporte de lectura del envoltorio,
+  diagnóstico, JSON, validación de mensaje/contrato y métricas. El parser privado
+  conserva contexto cohesionado y captura el diagnóstico antes de rechazar una
+  respuesta truncada. El colector separa métricas de ronda, validación individual,
+  selección de candidatas y cuotas. La reposición separa agregación de métricas,
+  presupuesto durable de rondas y validación/intercalado dentro de la transacción.
+  create_app delega ciclo de vida y registro; ModalBankQuestion delega validadores
+  por modalidad. Sin cambio de endpoints, modelos persistidos o contratos públicos.
+- S3358/S1066/S9454/S1481: se eliminan dos ternarios anidados, se combina el control
+  de distribución, se usa extend en el seed y se descarta explícitamente el texto
+  de contexto no utilizado por el worker.
+- Web:S6819: output nativo en el aviso de reposición, conservando el párrafo de
+  presentación y verificándolo en la prueba existente de Vue.
+
+### Responsabilidades y garantías preservadas
+No hay llamadas al proveedor en transacciones. El lease, token de propiedad,
+relectura de duplicados, cantidad exacta, cuotas e intercalado se siguen comprobando
+al publicar en la misma transacción; no se modifica Progreso ni Tests. No hay
+publicación parcial. Se mantienen compatibilidad legada, autorización, snapshots,
+corrector y borradores. Los totales desconocidos continúan siendo null y los
+subtotales conocidos y errores de rondas fallidas se conservan. Se retiró también
+una copia redundante del mismo procesamiento de diagnóstico en el colector.
+
+### Evidencia local ejecutada
+- Suite backend final: 361 passed, sin omisiones, con MongoDB 8.0.38, replica set,
+  autenticación y almacenamiento tmpfs del proyecto exclusivo trainer-sonar-fixes.
+  Incluye reservas concurrentes, publicación atómica, cursores, fallos de rondas,
+  contratos y seguridad. Tiempo final 80,28 s. Antes: 357 pruebas.
+- Cuatro casos parametrizados nuevos: sección posterior, final del documento,
+  sección ausente y encabezados de otros niveles. Además, ensayo diferencial de
+  500 documentos sintéticos reproducibles contra la expresión original: iguales.
+- Cobertura backend/app: 1569/1627 líneas = 96,44 % (antes 1497/1555 = 96,27 %).
+  XML comprobado: 17 archivos resueltos. No es cobertura de ramas; la refactorización
+  cambia el denominador. Prompts alcanza 100 % de líneas con estos casos.
+- Frontend: 78 passed; líneas 98,40 %, ramas 93,42 %, igual que antes. Se refuerza
+  la aserción del aviso nativo output. ESLint, Prettier, build y rutas LCOV correctos.
+- Ruff check y ruff format --check: correctos, 43 archivos. git diff --check correcto.
+  Ninguna regla, exclusión, umbral o NOSONAR introducido.
+- Estimador local basado en el visitante de complejidad publicado por SonarSource:
+  reproduce exactamente los seis valores anteriores. Tras la extracción estima
+  collect_generation_batch 76→13, process 65→12, create_app 24→14, publish 17→8,
+  generate 47→0 y modality_structure 20→4. Ninguna función auxiliar de esos módulos
+  supera 15 en ese estimador. No equivale al análisis oficial de SonarCloud.
+
+### Límites y pendientes
+La comprobación inicial de una selección de pruebas sin MongoDB tuvo omisiones y
+no produjo cobertura por ejecutarse desde backend; se sustituyó por la suite final
+completa desde la raíz, sin omisiones y con XML válido. No se usa aquella ejecución
+parcial como evidencia de cobertura. Continúa la advertencia preexistente de
+Starlette/TestClient sobre httpx; no se cambia esa dependencia fuera del alcance.
+
+BANK_REFILL_ENABLED=false verificado en .env; no se arrancan servicios habituales,
+no se usan claves reales ni se alteran datos/volúmenes de desarrollo. Entorno de
+integración retirado al finalizar. Sin cambios en README, prompts/fichas, dependencias,
+CI o configuración de Sonar. Sin operaciones Git de escritura. Seguimiento y decisión
+técnica interna actualizados (permanecen excluidos por la configuración Git existente).
+Pendiente del autor: revisar diff, versionar manualmente y reejecutar el análisis
+remoto del PR para confirmar resolución de las 85 incidencias y el Quality Gate A.

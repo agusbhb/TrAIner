@@ -133,7 +133,9 @@ onMounted(load)
     <p v-if="loading" role="status">Cargando temas…</p>
     <p v-if="error" role="alert" class="message error">{{ error }}</p>
     <template v-if="preparing">
-      <p role="status">Estamos preparando más preguntas para este tema</p>
+      <p>
+        <output>Estamos preparando más preguntas para este tema</output>
+      </p>
       <button
         type="button"
         class="text-button"

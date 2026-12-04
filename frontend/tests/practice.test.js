@@ -138,7 +138,7 @@ it.each([true, false])(
     await flushPromises()
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(wrapper.text()).toContain(
+    expect(wrapper.get('output').text()).toBe(
       'Estamos preparando más preguntas para este tema',
     )
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
