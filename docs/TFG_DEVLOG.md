@@ -1336,3 +1336,1691 @@ sus 98 pruebas aprobadas corresponden a la ejecución del incremento anterior.
 Archivos de esta corrección: frontend/src/views/TestView.vue,
 frontend/tests/practice.test.js y este registro. No se modifica README,
 dependencias, configuración remota ni Git. CI/Sonar remotos siguen pendientes.
+
+## 2026-11-05 — Incremento 3, fase 1: contratos, ficha educativa y prompt de banco
+
+### Objetivo y límites
+
+Preparar contratos para preguntas compartidas, metadatos de banco, progreso,
+trazabilidad y métricas de generación sin conectar esos contratos al motor del
+segundo incremento. No se crean colecciones nuevas, migraciones, índices,
+reservas, estados preparados, tests mixtos, servicios worker ni llamadas LLM.
+No se cambia Docker, dependencias, endpoints, registro, perfil o vistas Vue.
+
+### Reutilización de Prompts
+
+Se conserva PromptDocument, la colección Prompts y su índice compuesto de
+asignatura/nombre/tipo/versión. El seed mantiene los dos borradores inactivos y
+añade generacion_banco, tipo generacion, versión 1, como única plantilla
+operativa en una instalación limpia. Su texto completo está en
+backend/seed_data/prompts/generacion_banco.v1.txt, exclusivamente como recurso
+de instalación del seed. No es un segundo almacén consultado por la lógica
+de generación: app/prompts.py recupera el documento de MongoDB y no dispone
+de una plantilla alternativa ni fallback al archivo.
+
+Se usa $setOnInsert: las ediciones y desactivaciones previas se conservan.
+Si ya hay otra plantilla activa de generación, la nueva se inserta inactiva;
+no se desactiva automáticamente una elección previa. La lectura exige una
+única plantilla de generación activa por asignatura y que corresponda a la
+familia esperada. Ausencia, ambigüedad, familia distinta o variables inválidas
+producen error; no se elige arbitrariamente la versión de mayor número.
+
+La activación no llama al LLM y ninguna ruta actual consume el nuevo prompt.
+No se ejecutó el seed contra la base de desarrollo: se probó exclusivamente
+en MongoDB temporal. El documento se incorporará al ejecutar posteriormente
+el seed actualizado en el entorno que corresponda.
+
+El prompt exige una cantidad exacta de preguntas base, un hueco ___, respuesta
+principal incluida en las aceptadas, dos distractores incorrectos, diversidad,
+adecuación pedagógica y contenido apropiado para menores. Define JSON estricto,
+límites de campos y prohibición de inventar IDs, secuencias, propietarios,
+validación, métricas u otros metadatos que asignará el backend. El ejemplo JSON
+incluido también se valida contra el contrato real en las pruebas.
+
+La composición utiliza cuatro variables declaradas: tema, nivel_mcer, cantidad
+y ficha_educativa. Se rechazan atributos, índices, conversiones y formatos en
+placeholders. Solo se interpola una vez, sin reinterpretar llaves contenidas
+en la ficha. La asignatura de consulta se valida como ObjectId.
+
+### Contenido y contratos
+
+Se añade la ficha content/ingles/present-simple/A1/v1.md dentro del backend:
+afirmativa de verbos léxicos, hábitos/rutinas, concordancia, -s/-es/-ies y have/has;
+objetivos, ejemplos, errores frecuentes, exclusiones y criterios de distractores.
+A1 representa dificultad objetivo, no una equivalencia con 1.º ESO ni un nivel
+diagnosticado del alumno. La selección de curso al registrarse se conserva.
+
+app/content.py carga únicamente fichas de un registro explícito del servidor.
+No acepta rutas proporcionadas por clientes ni sustituye niveles/versiones
+desconocidos por otros. Incluye referencia de versión y SHA-256, validado contra
+el texto. read_text normaliza finales de línea para obtener el mismo hash en
+Windows y Linux. Las fichas están separadas de la plantilla de generación.
+
+app/bank_contracts.py reutiliza Model/Document, ObjectId BSON, MCER, fechas UTC,
+BlankSolution, Question y AIModel. Define:
+
+- Banco y edición, ficha correspondiente y último registro de generación.
+- Asignación curricular explícita de asignatura/curso/tema a banco, sin activarla.
+- Pregunta base individual, respuesta principal, alternativas y distractores.
+- Salida LLM acotada que rechaza campos adicionales y enunciados repetidos.
+- Validación estructural separada de revisión pedagógica. Marcar una pregunta
+  apta para opción múltiple exige dos distractores y revisión pedagógica.
+- Procedencia manual/LLM; el origen LLM requiere modelo, prompt/version,
+  referencia de ficha y ID de generación asignado por el backend.
+- Cursor independiente por usuario/banco, con versión y contador no negativo.
+- Snapshot privado con ID original, banco, secuencia y versión de pregunta.
+  Se admiten contratos de ambas modalidades, sin activar su creación o corrección.
+- Métricas por intento: modelo, prompt/version, ficha, latencia, tokens de entrada
+  y salida, coste estimado USD, preguntas solicitadas/recibidas/válidas y errores
+  estructurados. Datos desconocidos son null; no se presentan como coste cero.
+
+Los contadores son enteros estrictos; se rechazan costes negativos/no finitos.
+Un intento puede registrar más preguntas recibidas que solicitadas, ya que esa
+respuesta incorrecta también debe poder medirse; válidas no supera recibidas.
+Los metadatos se serializan a BSON y las respuestas generadas no los controlan.
+No se calcula ni estima automáticamente el coste sin proveedor/tarifas definidos.
+
+### Pruebas y comprobaciones locales
+
+| Comprobación | Resultado |
+| --- | --- |
+| Suite backend completa con MongoDB aislado | 163 aprobadas: 98 previas + 65 nuevas |
+| Nuevas pruebas de contratos | 35 casos |
+| Nuevas pruebas de ficha/plantilla | 25 unitarias + 5 de integración |
+| Cobertura backend de líneas, sin ramas | 848/876 = 96,80 %, mostrado como 97 % |
+| Nuevos módulos bank_contracts/content/prompts | 100 % de líneas, no prueba de corrección pedagógica |
+| Ruff / formato | Correctos, 19 archivos Python |
+
+Se comprueban preguntas malformadas, límites, normalización de alternativas,
+distractores repetidos o aceptados, metadatos LLM prohibidos, procedencia,
+snapshots de ambas modalidades, cursores, métricas, hashes, rutas, composición
+y cantidad de salida. MongoDB real prueba lectura del texto editado en BD,
+ausencia de fallback, conservación de ediciones/desactivaciones, conflictos de
+activación y seed concurrente de la misma versión. La suite previa conserva
+las comprobaciones de autorización, privacidad, autoguardado y corrección.
+
+Se utilizó el proyecto temporal trainer-phase1-tests y el override local de CA,
+sin cambios en archivos Docker ni datos reales. No se repiten tests/lint/build
+frontend porque no se modificó frontend. Sigue el aviso conocido de
+Starlette/TestClient sobre httpx. CI/Sonar de estos cambios requieren una nueva
+ejecución remota; no se ha publicado ni cambiado configuración externa.
+
+### Riesgos y decisiones para la fase 2
+
+Los contratos no validan relaciones contra MongoDB ni crean índices; esas
+garantías requieren servicios, migración y pruebas de integración posteriores.
+No existe aún asignación operativa curso/tema/banco ni equivalencia MCER global.
+La validación estructural no demuestra corrección gramatical o de distractores:
+la política de revisión y publicación continúa pendiente.
+
+Sin modificar índices ni introducir transacciones, no se garantiza una única
+activación frente a escrituras administrativas o seeds de versiones diferentes
+que compitan. Se conserva la seguridad de lectura: cualquier ambigüedad bloquea
+su utilización. El seed concurrente de la misma versión sí utiliza el índice
+compuesto existente. La estrategia futura de activación debe decidirse antes
+de habilitar generación real. También quedan pendientes proveedor, presupuestos,
+leases, persistencia histórica de métricas y replica set/reservas atómicas.
+
+### Archivos e impacto en la memoria
+
+Nuevos: app/bank_contracts.py, app/content.py, app/prompts.py, ficha Markdown,
+recurso del seed y tests/test_bank_contracts.py y tests/test_prompts.py.
+Modificados: app/seed.py, tests/test_models.py, tests/test_auth.py y este registro.
+Los tests existentes solo ajustan la expectativa de dos a tres prompts.
+No se modifica README ni se realizan operaciones Git de escritura. La edición
+previa de .gitignore se conserva sin cambios. Esta fase permite explicar la
+separación contenido/plantilla, contratos independientes del proveedor,
+trazabilidad reproducible y evolución compatible del motor determinista.
+
+## 2026-11-14 — Fase 1: idioma objetivo en generacion_banco v2
+
+Se añade idioma_objetivo al contrato interno GenerationParameters con valor
+predeterminado y único admitido Inglés, reutilizando la etiqueta de la asignatura
+del seed. El campo queda disponible para una resolución futura desde asignatura
+o banco. Los contratos públicos y las vistas conservan su comportamiento.
+
+La nueva plantilla generacion_banco.v2.txt utiliza la variable para enunciados,
+respuesta principal, alternativas y distractores. Conserva las restricciones y
+el esquema JSON de v1. La plantilla v1 y sus metadatos originales se mantienen.
+El renderizador valida las cuatro variables de v1 y las cinco de v2 según la
+versión; rechaza combinaciones incompatibles y versiones todavía no soportadas.
+
+El seed prepara v2 por defecto con ID y fecha propios. $setOnInsert conserva
+texto, variables y estado de cualquier documento existente. Si v1 está activa,
+v2 se inserta inactiva; si v1 está inactiva y no hay otra generación activa,
+v2 puede insertarse activa. Una instalación limpia recibe v2 y los dos borradores.
+
+Para activar v2 en una base con v1 activa, validar primero el documento v2 y
+realizar mantenimiento con lectores/escritores de generación detenidos.
+Desactivar las plantillas de generación activas de la asignatura, activar
+únicamente generacion_banco versión 2 y comprobar que el total activo sea uno
+y que load_generation_prompt recupere v2. Durante el intervalo sin plantilla
+activa, el cargador rechaza la lectura. Repetir el seed mantiene la elección.
+Este procedimiento requiere exclusión de otros administradores; la unicidad
+de activación sigue siendo una validación de lectura, sin un nuevo índice.
+
+Validación local: 172 pruebas backend aprobadas, nueve adicionales a las 163
+anteriores. Incluyen idioma inglés, sustitución del marcador, v1/v2, variables
+por versión, exclusión del idioma de CreateTestRequest, seed repetido con v1
+activa/inactiva y activación controlada de v2. Cobertura de líneas sin ramas
+857/885 = 96,84 %. Ruff y formato correctos en 19 archivos. Continúa el aviso
+conocido de Starlette/TestClient. MongoDB fue efímero en trainer-language-tests;
+no se ejecutó el seed ni la activación en desarrollo y no hubo llamadas LLM.
+
+Archivos del ajuste: app/prompts.py, app/seed.py, recurso generacion_banco.v2.txt,
+tests/test_prompts.py, tests/test_models.py y los dos documentos de seguimiento.
+La fase 2 continúa pendiente. El ajuste documenta la separación entre idioma
+objetivo resuelto por backend y variables versionadas de la plantilla.
+
+## 2026-11-16 — Fase 2B: persistencia nueva y ensayo de restauración
+
+### Alcance autorizado y decisiones
+
+El desarrollador confirma que la base anterior solo contiene datos de prueba
+y autoriza omitir su migración. Se implementa en bases aisladas un banco por
+tema curricular y dificultad MCER, sin ediciones del banco. ADR-009 y ADR-010
+registran el alcance aplicado y sustituyen para el MVP las propuestas ADR-002
+y ADR-008, conservando su historial. Replica set y reserva secuencial siguen
+pendientes; se mantiene la topología standalone existente.
+
+### Modelo y flujo implementados
+
+Bancos se añade a las cinco colecciones anteriores. Su clave única es
+(tema_id, nivel_mcer_objetivo). El contrato conserva código de contenido,
+referencia de ficha/version/hash, publicado_hasta y última métrica opcional.
+BancoEjercicios contiene diez documentos individuales del seed, con banco_id,
+secuencia única por banco, versión de pregunta, enunciado, principal, solución,
+procedencia manual y validación. Las preguntas iniciales no reciben distractores
+inventados; aún no se presentan como opción múltiple.
+
+El tema Present Simple declara A1 como dificultad objetivo explícita de ese
+contenido. El backend valida el tema contra asignatura y curso del perfil y
+selecciona exclusivamente su banco MCER configurado. No se introduce una
+equivalencia global curso/MCER ni se evalúa el nivel individual del alumno.
+La práctica usa las primeras hasta diez preguntas revisadas y publicadas,
+ordenadas por secuencia. No hay consumo ni cursor operativo; puede haber
+repetición entre intentos, como antes de la fase 3.
+
+Cada intento copia enunciados y soluciones con ID global de pregunta; su
+procedencia conserva banco, ID original, secuencia y versión. QuestionOrigin
+anterior y BankQuestionOrigin nuevo conviven en el lector de Tests. Se prueba
+recuperar un snapshot anterior con borrador y completarlo tras retirar el banco.
+Se conservan autorización por propietario, privacidad y transiciones atómicas
+de pendientes, entregas y descartes. La API mantiene el flujo actual de Vue.
+
+El seed inserta preguntas con IDs estables y $setOnInsert antes de publicar el
+banco. Repetirlo conserva documentos editados e índices y permite recuperar una
+instalación inicial parcial. Una base nueva persiste generacion_banco v2 activa,
+las cinco variables y el texto completo; el test consulta el documento real.
+Se mantiene la conservación de v1 activa si ya existe. Una base con el array
+antiguo o su índice tema_unique se rechaza antes de escribir. No se ejecuta
+un borrado, una migración implícita ni un drop de índices contra esa base.
+
+### Copia y restauración ejecutadas
+
+scripts/Test-BackupRestore.ps1 crea un proyecto Compose con nombre único, red y
+tmpfs propios usando compose.test.yml. backend/scripts/backup_restore_check.py
+prepara mediante FastAPI un usuario aleatorio de ensayo, un test completado y
+otro pendiente con borrador. Los nombres de base y el entorno se validan como
+exclusivos de prueba. No se consulta MONGODB_URI de desarrollo.
+
+Se ejecutaron mongodump con archive/gzip y mongorestore con remapeo de namespace
+a una segunda base vacía. Resultado real: 18 documentos restaurados de seis
+colecciones y cero fallos. Antes del lifespan de destino se compararon todos
+los documentos e índices con el origen, para no confundir restauración con
+recreación posterior de índices por la aplicación. Después se validaron login,
+perfil, consulta de ambos tests y entrega del pendiente en la base restaurada.
+El origen se volvió a comparar y permaneció idéntico.
+
+Los artefactos privados se conservan en .tools/backup-2bceb32df6fc40d590059907475e60b3,
+fuera de Git, con archivo comprimido y estado de verificación. El SHA-256 se
+calculó durante el ensayo. Los contenedores/red de ese ensayo se retiraron.
+La base de desarrollo quedó intacta; no se arrancó el nuevo backend contra ella.
+COPIA_RESTAURACION.md contiene el procedimiento, comandos, límites del dump
+lógico y cómo ensayar futuras migraciones y rollback sobre clones.
+
+### Comprobaciones locales efectivas
+
+| Comprobación | Resultado |
+| --- | --- |
+| Backend completo, MongoDB aislado | 178 casos aprobados |
+| Cobertura de backend/app, sin ramas | 865/892 = 96,97 % |
+| Ruff y formato Python | Correctos, 21 archivos, incluido el verificador de restauración |
+| Frontend | 66 casos aprobados |
+| Cobertura frontend | 97,78 % de líneas, 93,03 % de ramas |
+| ESLint, Prettier y build Vite | Correctos |
+| Backup y restauración reales | Documentos e índices idénticos; flujo FastAPI operativo |
+
+Se adaptaron pruebas del antiguo array al formato individual. Se conserva el
+test del modelo legacy para compatibilidad de lectura; la antigua migración
+automática de uso_practica se retira al quedar fuera del alcance autorizado.
+La suite incluye índices únicos, seed nuevo/repetido/parcial, dificultad exacta,
+rechazo sin escrituras de una base vieja con datos o solo con índice antiguo,
+privacidad, respuestas y concurrencia. Los siete casos de test_persistence.py
+complementan las suites previas. El script de backup se ejecuta como ensayo
+separado y no entra en el porcentaje de backend/app.
+
+### Archivos y límites
+
+Backend: bank_contracts.py, models.py, database.py, seed.py y practice.py.
+Pruebas: test_models.py, test_auth.py, test_bank_contracts.py, test_practice.py
+y nuevo test_persistence.py. Nuevos scripts de ensayo Python y PowerShell.
+Documentación: este registro, seguimiento, ADR y COPIA_RESTAURACION.md, con su
+excepción en .gitignore. Se mantiene el README y las configuraciones Docker/CI.
+
+La adopción en desarrollo requiere posteriormente una base/instancia nueva con
+sus permisos, o una migración aprobada, antes de arrancar el código nuevo. Cambiar
+solo MONGODB_DB sobre un volumen existente no provisiona permisos automáticamente.
+Los servicios actuales solo crean índices y colecciones al arrancar; el contenido
+inicial se carga mediante el comando explícito de seed descrito en el procedimiento.
+Continúa el aviso conocido de Starlette/TestClient. No se ha ejecutado CI/Sonar
+en remoto ni se han realizado operaciones Git de escritura.
+
+## 2026-11-17 — Fase 3: reserva secuencial y cursor transaccional
+
+### Objetivo y alcance
+
+Reservar hasta diez preguntas publicadas por alumno y banco sin perder preguntas
+si falla la creación del intento. Se conservan los contratos públicos, snapshots,
+propiedad, borradores y corrector del incremento anterior. No hay preparados,
+LLM, reposición automática ni cambios en el contenido inicial de diez preguntas.
+
+### Implementación y decisiones
+
+- Nueva colección Progreso con el contrato BankProgressDocument ya disponible.
+  Índice único usuario_id/banco_id; ultima_secuencia_reservada es asignación,
+  no número de respuestas correctas ni de preguntas entregadas. version sigue
+  siendo la versión contractual, no un contador usado como lock.
+- reservations.py concentra la creación del snapshot y la reserva. practice.py
+  conserva validación académica y el resto del ciclo. No se acepta usuario_id,
+  banco_id, cursor, puntuación o estado desde el JSON público de creación.
+- El contador cero se provisiona con $setOnInsert antes de la transacción para
+  evitar competir por un upsert dentro de ella. Su existencia no consume preguntas.
+  El avance y la inserción del intento se confirman juntos en with_transaction.
+- Se lee la publicación y cursor dentro de la misma sesión y se selecciona el
+  intervalo [cursor+1, min(cursor+10, publicado_hasta)]. El bloque final puede
+  tener menos de diez preguntas, conforme al nuevo alcance aprobado. Un hueco
+  o pregunta publicada sin revisar devuelve 503 sin saltarla ni avanzar.
+- Retomar, guardar borrador y entregar no cambian Progreso. Descartar elimina
+  únicamente el pendiente propio; su cursor permanece consumido, incluso al
+  reiniciar el backend. El índice parcial de un pendiente por alumno/tema sigue
+  siendo la restricción global, además del cursor independiente por banco.
+- Agotamiento: POST /tests devuelve 409 y «Has agotado las preguntas publicadas
+  de este banco», conservando el progreso. Se ajusta PracticeView.vue porque
+  su comprobación posterior de pendientes limpiaba ese mensaje. Se conserva el
+  conflicto de otra pestaña que sí encuentra un pendiente que continuar.
+
+### Consistencia y compatibilidad con 2B
+
+ADR-003 y ADR-007 pasan a implementados localmente para reserva. Se selecciona
+replica set de un nodo y transacción corta con snapshot/majority/primario, usando
+el PyMongo asíncrono 4.18.2 existente. El callback no tiene llamadas externas.
+Se permite que el driver reintente conflictos transitorios y commit de resultado
+incierto. Presupuesto CSOT de diez segundos para la fase transaccional y cinco
+segundos de max_commit_time_ms. No se implementa compensación del cursor.
+
+Al arrancar, initialize_progress agrega los orígenes de los snapshots 2B por
+usuario/banco e inserta solamente claves ausentes con la mayor secuencia. Se hace
+antes del saneamiento de pendientes antiguos y de aceptar tráfico. Los intentos
+conservan sus documentos completos. Varios intentos 2B que repetían 1–10 inicializan
+10, no suman diez por intento. Un pendiente 2B sigue pudiendo retomarse o entregarse.
+Los cursores existentes no se resetean al arrancar o repetir el seed.
+
+Límites: los descartes físicos anteriores a fase 3 no se reconstruyen; sin
+snapshots identificables se comienza en cero. Las referencias legacy sin secuencia
+siguen legibles, pero no permiten inferir el progreso. Revisar la frontera si se
+editó contenido 2B con huecos: el máximo considera consumido el prefijo anterior.
+La adopción requiere detener escritores antiguos; no se hace en esta tarea.
+
+### Entorno aislado y operación
+
+compose.test.yml usa ahora MongoDB 8.0.15 como replica set autenticado, red
+propia, tmpfs y sin puertos publicados. El arranque genera una clave interna
+aleatoria fuera del repositorio; el healthcheck autenticado inicia solo un set
+no configurado y espera primario. .gitattributes fija LF para el script Bash
+montado desde Windows. No se añaden dependencias ni se modifica docker-compose.yml.
+
+compose.replica.yml permite una adopción manual sobre una copia del entorno.
+La sintaxis de ambos Compose se validó. El volumen de desarrollo no se abrió,
+convirtió ni arrancó. Un standalone no permite nuevas reservas y devuelve 503;
+no se incorpora un camino alternativo de dos escrituras no atómicas. La guía
+COPIA_RESTAURACION.md explica instalación vacía, restauración de una base 2B en
+otro proyecto y precauciones para inicializar los cursores. El overlay en la
+instalación de desarrollo continúa pendiente de validación manual.
+
+### Pruebas efectivamente ejecutadas
+
+| Comprobación | Resultado local |
+| --- | --- |
+| Backend completo, MongoDB replica set aislado | 195 aprobadas, 36,83 s en la ejecución final |
+| Cobertura backend/app, sin ramas | 906/938 = 96,59 % de líneas |
+| Ruff y formato | Correctos, 23 archivos Python |
+| Frontend completo | 67 aprobadas |
+| Cobertura frontend | 97,79 % líneas; 93,07 % ramas; 96,19 % sentencias; 98,94 % funciones |
+| ESLint, Prettier y build Vite | Correctos |
+| Compose de pruebas y overlay replica | Sintaxis válida |
+| Backup/restauración real en replica set | 29 documentos, siete colecciones, cero fallos |
+
+Se añaden 17 casos en test_reservations.py y se adaptan pruebas anteriores que
+asumían reutilizar las primeras preguntas. El banco sintético de pruebas tiene
+20 preguntas, con variantes de 23 y 40 para bloques parciales y regresión.
+Se verifican 1–10/11–20, independencia de alumnos/bancos, índice único de Progreso,
+reanudación, borrador, entrega, descarte, agotamiento y contenido publicado inválido.
+Se prueban reinicios con pendientes/completados 2B y reserva posterior desde 11.
+
+Hay fallos controlados antes del cursor, tras modificarlo y después de insertar
+el snapshot, tanto en el primer bloque como tras otro completado: la transacción
+real se aborta, conserva el cursor anterior y permite reintentar el mismo bloque.
+Otro caso inyecta TransientTransactionError después de insertar; otro pierde la
+respuesta de un commit real e inyecta UnknownTransactionCommitResult. El driver
+reintenta sin duplicar el intento ni consumir dos bloques. Son inyecciones en el
+driver, no un corte real de red ni pruebas de failover o caída del nodo.
+
+Cuatro peticiones sincronizadas leen el mismo cursor; solo una crea el pendiente,
+las otras reciben 409 y se comprueba que el driver repitió callbacks tras los
+conflictos reales de escritura. Otra prueba usa dos instancias de FastAPI contra
+la misma base. Las suites anteriores mantienen autorización y privacidad.
+Frontend incorpora una regresión para mostrar el agotamiento sin cerrar sesión.
+
+El script Test-BackupRestore.ps1 se repite con contenido sintético ampliado en
+su base efímera. Se copian y restauran veinte preguntas, un usuario, dos intentos,
+un catálogo, un banco, tres prompts y un Progreso. Antes del lifespan de destino
+coinciden todos los documentos e índices, incluido usuario_banco_unique. Después
+funcionan login, perfil, resultados, borrador y entrega. El origen sigue idéntico.
+Artefactos privados en .tools/backup-cc5a0b02499d4f15b234a68b4210974f, excluidos de
+Git; contenedores y red del ensayo retirados. Se conserva la evidencia histórica
+de dieciocho documentos de 2B, que corresponde al esquema de aquel momento.
+
+La primera regresión backend detectó cinco expectativas del formato/selección
+anterior (colecciones y reutilización de bloques); se adaptaron antes de la suite
+final. La nueva prueba Vue tuvo una aserción incorrecta sobre un token que no es
+público en auth.state; se corrigió para comprobar la sesión autenticada. La
+ejecución final de frontend pasa completa. Persiste la advertencia conocida de
+Starlette/TestClient; no se cambian dependencias por ella.
+
+### Archivos, seguimiento y límites pendientes
+
+Backend: database.py, practice.py, nuevo reservations.py. Pruebas: conftest.py,
+test_auth.py, test_practice.py, nuevo test_reservations.py. Infraestructura local:
+compose.test.yml, nuevo compose.replica.yml y scripts mongo-replica de docker/;
+LF específico en .gitattributes. Frontend: PracticeView.vue y practice.test.js.
+El verificador Python de backup se adapta a dos bloques. Se actualizan ADR,
+esta guía técnica, SEGUIMIENTO_CONTROL_TFG.md y COPIA_RESTAURACION.md.
+
+El seed real sigue ofreciendo diez preguntas: tras reservarlas, incluso si se
+descarta el intento, ese alumno agotará el banco hasta una publicación posterior.
+La reposición automática, estados preparados, mixtos, LLM y coordinación de lotes
+permanecen fuera del alcance. Un único nodo no proporciona alta disponibilidad.
+No se ha validado CI/Sonar remoto ni realizado operaciones Git de escritura.
+El README y el volumen de desarrollo se mantienen intactos.
+
+Comprobación final: coverage.xml resuelve sus trece archivos de backend/app
+desde la raíz del repositorio. Sintaxis Bash, JavaScript del healthcheck y
+PowerShell correctas; git diff --check correcto. No se encontraron coincidencias
+con los secretos locales en los diecinueve archivos revisados; los artefactos
+privados siguen excluidos. Los ADR y SEGUIMIENTO se actualizaron localmente,
+pero siguen ignorados por la configuración .gitignore actual del desarrollador,
+que no se modifica en esta fase. No hay archivos en staging.
+
+Reproducción de backend desde PowerShell, con Docker Desktop activo:
+
+```powershell
+docker compose -p trainer-reservations-tests -f compose.test.yml up --build --abort-on-container-exit --exit-code-from tests --attach tests
+docker compose -p trainer-reservations-tests -f compose.test.yml down --remove-orphans
+```
+
+En este equipo la construcción usó además `-f .tools/compose.test.ca.yml`, la
+configuración local de CA ya existente y excluida. La limpieza retira únicamente
+el proyecto de pruebas indicado. Los servicios de desarrollo no se detuvieron.
+
+## 2026-11-17 — Reposición del banco en segundo plano con proveedor inyectable
+
+### Objetivo y decisión de alcance
+
+Continuar desde fase 3 solicitando un lote compartido cuando, tras confirmar una
+reserva, quedan veinte o menos preguntas por delante del cursor. Se empieza por
+lotes de treinta, con ambos parámetros configurables. El desarrollador indica
+expresamente mantener proveedor/modelo pendientes en los ADR, usar la simulación
+solo en pruebas y no anunciar una preparación ficticia en el entorno habitual.
+No se conecta un servicio externo, no hay consumo de saldo y no se implementan
+feedback ni tests preparados. La fase se registra como F4A, no como integración
+LLM real terminada.
+
+### Implementación y arquitectura
+
+- generation.py define el puerto GenerationProvider y los contratos internos de
+  petición/respuesta. Se inyecta al crear FastAPI. No hay proveedor de respaldo
+  ni simulación en app; el único SimulatedProvider está en tests.
+- replenishment.py implementa un worker asíncrono del lifespan con cola durable
+  embebida en Bancos.reposicion, sin nuevas colecciones ni dependencias. El worker
+  procesa un lote a la vez por instancia; distintas instancias se coordinan en
+  MongoDB. La petición HTTP solo confirma la reserva y solicita la tarea.
+- La condición de encolado compara publicado_hasta con la última secuencia del
+  snapshot confirmado. Una actualización condicionada impide reemplazar una tarea
+  pendiente/en curso/error por otra solicitud concurrente del mismo banco.
+- El job conserva generacion_id, cantidad, intentos y estados pendiente/en_curso/
+  error/completada. Un claim atómico asigna token y lease. Por defecto, timeout de
+  proveedor de 60 s, lease de 90 s, tres intentos y cinco segundos entre reintentos.
+  El lease se valida contra el timeout. El sondeo interno es de un segundo.
+- La llamada al proveedor está fuera de las transacciones. Antes de publicar se
+  verifica token/estado/vencimiento y referencia educativa; una transacción corta
+  guarda nuevas preguntas y extremo publicado. Un worker tardío no puede publicar
+  con un token sustituido. No se modifica Progreso ni Tests durante la reposición.
+- Si falla el encolado tras el commit, el intento sigue devolviéndose correctamente.
+  La solicitud sobre un banco agotado puede recuperar esa solicitud de reposición.
+  No se afirma atomicidad entre commit de reserva y encolado posterior.
+
+### Contenido y trazabilidad
+
+Se reutilizan la plantilla activa versionada de Prompts, GenerationParameters y
+la ficha cuyo hash/tema/MCER/version figuran en Bancos. El backend resuelve Inglés
+como en fase 1. No se escribe una plantilla alternativa en negocio. En las pruebas
+se comprueba v2 realmente recuperada y renderizada, no solo una cadena prefijada.
+
+El lote completo pasa el contrato existente: cantidad exacta, un hueco, principal
+entre aceptadas, dos distractores diferentes de las soluciones, ausencia de campos
+internos y enunciados duplicados. Un lote inválido se rechaza íntegro. Se excluyen
+enunciados ya existentes en el banco normalizando espacios y mayúsculas, y las
+aceptadas se insertan con secuencias contiguas después de publicado_hasta. Si todas
+son repetidas, la tarea falla sin publicar. No se deduplican equivalencias semánticas.
+
+Cada pregunta nueva conserva origen llm y generación/modelo/prompt/ficha; la
+versión inicial de pregunta es 1. Se introduce pedagogica=automatica para no
+atribuir una revisión humana que no existe. Esta validación NO acredita corrección
+gramatical ni calidad pedagógica. No se habilita apta_multiple_choice. La revisión
+de aceptación educativa se mantiene pendiente al elegir proveedor y modelo.
+
+ultima_generacion registra métricas del último intento con contexto válido, con
+errores seguros. Latencia también para fallos; tokens/coste desconocidos son None.
+Se corrigieron advertencias iniciales de serialización construyendo GenerationError
+tipado al actualizar las métricas. No se guarda texto de excepciones del proveedor
+ni se añade un histórico completo de intentos/costes.
+
+### API, Vue y ausencia de proveedor
+
+Los éxitos de POST /tests mantienen su DTO. Agotamiento devuelve 409 con detail y
+codigo: banco_reponiendo, reposicion_fallida, proveedor_no_configurado, banco_agotado
+o preguntas_disponibles si una publicación concurrente ya dejó contenido nuevo.
+No se añaden parámetros públicos ni endpoints de administración de generaciones.
+Autorización, borradores y corrección determinista continúan funcionando.
+
+Sin proveedor no hay worker ni encolado, y una tarea antigua no provoca la respuesta
+banco_reponiendo. Vue muestra preparación solo ante ese código. Distingue fallo y
+falta de configuración, permite comprobar disponibilidad sin polling y ofrece otro
+tema únicamente si existe en el catálogo del alumno. La navegación sigue usando
+Vue Router y el token en memoria.
+
+### Comprobaciones ejecutadas
+
+| Comprobación | Resultado local |
+| --- | --- |
+| Backend completo con MongoDB replica set aislado | 221 aprobadas, 49,51 s en la ejecución final |
+| Cobertura backend/app, sin ramas | 1110/1151 = 96,44 % de líneas |
+| Ruff y formato | Correctos, 26 archivos Python |
+| Frontend completo | 72 aprobadas |
+| Cobertura frontend | 98,40 % líneas; 93,42 % ramas; 96,81 % sentencias; 98,96 % funciones |
+| ESLint, Prettier, build Vite | Correctos |
+| Informe XML | Quince archivos backend/app resueltos desde la raíz |
+| Compose habitual más overlay replica | Configuración válida; no se arrancó desarrollo |
+
+test_replenishment.py añade 26 casos: umbral por defecto y configurable; frontera
+de veinte frente a veintiuna preguntas; lote configurable; petición que devuelve
+el intento mientras el proveedor sigue bloqueado; dos alumnos/dos workers; fallo
+y timeout; reintento con identidad estable; proveedor ausente y tarea antigua;
+lotes inválidos y duplicadas; rollback tras insertar; worker con lease vencido;
+recuperación tras reinicio; commit incierto; fallo al encolar; autorización y
+contexto sin prompt activo. Se conserva toda la regresión anterior de fase 3.
+
+Los fallos de publicación y respuesta de commit se inyectan en el driver sobre
+escrituras/commit reales en MongoDB. No se simula una caída física o partición real
+de red ni se prueba un proveedor comercial. La simulación y todas las preguntas
+generadas en estas pruebas permanecen en bases aleatorias efímeras.
+
+Frontend añade cinco casos para interpretar el código HTTP, estado preparando,
+alternativas de tema, ausencia de proveedor y fallo. Pasan también las pruebas
+previas de autenticación, confirmación de entrega y autosave exclusivamente blur.
+La advertencia conocida de Starlette/TestClient persiste; no se cambian dependencias.
+
+### Archivos y operación
+
+Nuevos: backend/app/generation.py, replenishment.py y tests/test_replenishment.py.
+Modificados: bank_contracts.py, config.py, main.py, reservations.py; frontend/src/api.js,
+views/PracticeView.vue y pruebas api/practice. docker-compose.yml y .env.example
+exponen solamente BANK_REFILL_THRESHOLD y BANK_REFILL_BATCH_SIZE (20/30).
+Los controles internos del worker se configuran mediante Settings/entorno del
+proceso. Se actualizan ADR-005/006/007, seguimiento y nota de recuperación.
+Los ADR y seguimiento siguen siendo locales/ignorados por las reglas del autor.
+No se cambia README, configuración Git ni requisitos/dependencias.
+
+Para repetir la suite desde PowerShell con Docker Desktop:
+
+```powershell
+docker compose -p trainer-refill-tests -f compose.test.yml up --build --abort-on-container-exit --exit-code-from tests --attach tests
+docker compose -p trainer-refill-tests -f compose.test.yml down --remove-orphans
+```
+
+En este equipo se añadió el override local .tools/compose.test.ca.yml para la CA
+de construcción. Se retiraron únicamente contenedores y red de trainer-refill-tests.
+El volumen y los servicios de desarrollo quedaron intactos. No se ejecutó CI/Sonar
+remoto ni se realizaron operaciones Git de escritura.
+
+### Límites y decisiones pendientes
+
+Elegir proveedor/modelo y adaptador real; evaluar contenido, costes y latencias;
+definir histórico completo de métricas y operación tras error terminal. Un lote
+puede requerir otra llamada tras una caída anterior a la publicación: se garantiza
+no duplicar publicaciones, no facturación externa exactamente una vez. El payload
+pendiente no se persiste. La deduplicación recorre enunciados del banco al publicar;
+se revisará una estrategia de huellas/índice cuando el volumen lo justifique.
+Los tests preparados, mixtos y feedback siguen pendientes de sus fases.
+
+## 2026-11-18 — OpenRouter/Anthropic BYOK y adopción de .env sin cambiar datos
+
+### Objetivo y alcance
+
+Integrar OpenRouter reutilizando GenerationProvider, restringirlo a Anthropic,
+preparar una llamada manual de cinco preguntas Present Simple A1 sin publicación
+y adoptar el entorno de fase 3 mediante .env normal. El desarrollador ejecutará
+la llamada real, el arranque con datos y las operaciones Git. Solo se han probado
+respuestas simuladas y bases de pruebas aisladas.
+
+### Adaptador y validación
+
+OpenRouterProvider usa Chat Completions en un endpoint HTTPS fijo. Se mantiene
+HTTPX 0.28.1, ya existente en desarrollo, promovido a requirements de runtime;
+no se instala SDK ni se cambia esa versión. El modelo es configurable por
+OPENROUTER_MODEL, restringido a identificadores anthropic/. Haiku 4.5 se deja
+como ejemplo inicial configurable, sin afirmar superioridad medida.
+
+La solicitud incluye only=[anthropic], allow_fallbacks=false, require_parameters=true
+y JSON Schema estricto. No hay redirects, reintentos HTTP, modelos alternativos
+ni llamadas adicionales para reparar la salida. Se conserva el prompt completo
+versionado y el contrato GenerationOutput. La preparación de ficha/plantilla
+se comparte entre el worker y el comando manual mediante generation.py.
+
+Se comprueban proveedor Anthropic, modelo y confirmación BYOK de la respuesta;
+se rechaza una confirmación ausente, falsa o contradictoria. BYOK requiere además
+bloquear capacidad compartida en el workspace; el filtro de proveedor no sustituye
+ese ajuste. La comprobación posterior no revierte una factura ya producida.
+No se accede a la cuenta ni se configura el workspace desde el backend.
+
+GenerationResponse añade metadata opcional de llamada/modelo/proveedor/BYOK y
+mantiene compatibilidad con los simulados anteriores. Los tokens se conservan si
+se conocen; no se confunde usage.cost=0 con el coste total Anthropic BYOK.
+Los errores omiten cuerpos HTTP y credenciales. La clave Anthropic permanece
+en el workspace; solo OPENROUTER_API_KEY entra al entorno privado del backend.
+
+### Ensayo manual y reposición desactivada
+
+BANK_REFILL_ENABLED=false por defecto. Configurar una clave no arranca el worker.
+Se conserva la inyección explícita de proveedores de prueba. Si falta clave, la
+API mantiene proveedor_no_configurado; si existe pero la reposición está apagada,
+devuelve reposicion_desactivada y Vue muestra ese modo sin preparación ficticia.
+
+scripts.preview_openrouter lee el banco Present Simple A1, su ficha y la plantilla
+activa, pide exactamente cinco preguntas por defecto y devuelve JSON para revisión.
+Muestra modelo, tokens e id de llamada si existe, sin secretos. No arranca FastAPI
+ni ejecuta inicialización, seed, tareas o escrituras MongoDB; no hay opción de
+publicación. Rechaza ejecutarse con la reposición activada. Las pruebas verifican
+una sola llamada y la igualdad de documentos/índices antes y después en base aislada.
+La revisión lingüística de las preguntas sigue siendo necesaria.
+
+### Entorno observado y procedimiento de adopción
+
+Docker Desktop estaba detenido al comenzar y se inició para las comprobaciones
+aisladas. Solo se inspeccionaron metadatos del entorno existente: proyecto
+trainer-schema3, volumen trainer-schema3_mongodb_data, base trainer, réplica
+declarada trainer-local y host mongodb:27017. Se comprobó la coincidencia de
+credenciales y JWT con .env.schema3 sin imprimir valores. No se abrió MongoDB de
+desarrollo ni se ejecutó el procedimiento de adopción.
+
+docker-compose.yml incorpora ahora la réplica que antes añadía el overlay.
+compose.replica.yml se conserva como compatibilidad. El arranque normal toma
+.env y un volumen nombrado explícito; su ausencia de configuración bloquea el
+arranque. La adopción lo declara externo para evitar crear silenciosamente otro
+vacío. .env.example queda reservado para una instalación nueva y volumen propio.
+
+Use-Phase3Environment.ps1 inspecciona contenedores, contrasta configuración y
+prepara .env desde schema3 conservando proyecto, volumen, base, contraseñas y JWT.
+Guarda el destino anterior en .tools, conserva una clave OpenRouter ya introducida
+en el destino y mantiene la reposición apagada. No ejecuta comandos Docker de
+escritura, seed, migraciones ni consultas MongoDB. No modifica schema2/schema3.
+No se ha ejecutado contra el .env real; los tres archivos privados se conservan.
+
+data_snapshot hace inventario de solo lectura con base, replica set, recuentos y
+hashes de documentos e índices de todas las colecciones, sin imprimir contenido
+privado. El procedimiento pausa escritores, arranca solo MongoDB en el mismo
+volumen, toma una referencia antes de arrancar el backend nuevo y compara después.
+No se deben crear/entregar tests ni editar borradores entre comparaciones.
+
+### Comprobaciones efectivamente ejecutadas
+
+| Comprobación | Resultado local |
+| --- | --- |
+| Backend completo, MongoDB replica set aislado | 252 aprobadas, 52,43 s en la ejecución final |
+| Cobertura backend/app, sin ramas | 1186/1228 = 96,58 % de líneas |
+| Ruff y formato | Correctos, 30 archivos Python |
+| Frontend completo | 73 aprobadas |
+| Cobertura frontend | 98,40 % líneas; 93,42 % ramas |
+| ESLint, Prettier, build Vite | Correctos |
+| Imagen backend de runtime | Construcción correcta con HTTPX instalado |
+| CLI de preview en imagen sin red | --help correcto, sin llamar al proveedor |
+| Adopción PowerShell | Simulada con credenciales y Docker ficticios; origen preservado y rechazo sin volumen |
+| Compose | Configuración simulada preserva proyecto/volumen externo, réplica y flag apagado |
+
+Se añaden 31 casos en test_openrouter.py: solicitud única, proveedor/modelo,
+BYOK, parámetros, JSON Schema, errores HTTP/timeout/red/redirect sin reintentos,
+salida truncada, rechazo del modelo, JSON y campos manipulados, cantidad y tokens,
+metadata opcional y modelo configurable. La integración del preview comprueba
+la plantilla realmente leída desde MongoDB y ausencia de publicaciones. Otra prueba
+comprueba que una clave no activa el worker y que Vue recibe el estado desactivado.
+La factoría habilitada explícitamente se prueba con transporte simulado.
+
+Los errores iniciales de longitud de línea se resolvieron antes de los resultados
+finales. Se corrigió también el lector PowerShell para conservar nombres de
+variables al procesar valores entrecomillados; el ensayo incluye ese caso.
+Solo persiste la advertencia conocida de Starlette/TestClient.
+El XML de cobertura resuelve dieciséis módulos de backend/app; no incluye los
+scripts de administración en su denominador.
+
+### Archivos y documentación
+
+Nuevos: app/openrouter.py; backend/scripts/preview_openrouter.py y data_snapshot.py;
+tests/test_openrouter.py; scripts/Use-Phase3Environment.ps1 y Test-Phase3Environment.ps1.
+Modificados: config.py, generation.py, main.py y preparación del worker; flag de
+estado en PracticeView.vue y su prueba; requirements; Compose y .env.example.
+Se amplía COPIA_RESTAURACION.md con comandos exactos. Se registran ADR-011,
+seguimiento y este devlog. Los ADR y seguimiento siguen ignorados por las reglas
+actuales del autor. No se modifica README ni configuración/historial Git.
+Se conservan los cambios no confirmados de la reposición del día anterior.
+
+### Pendientes y límites
+
+El autor debe introducir su clave OpenRouter en .env, configurar BYOK sin
+capacidad compartida, adoptar el entorno, comparar inventarios y verificar
+login/intentos. Después ejecutará una única llamada real y revisará las preguntas.
+La conectividad, soporte de parámetros del endpoint real, consumo y calidad
+lingüística no quedan demostrados por simulación. No se han publicado preguntas
+ni consumido saldo. Mantener BANK_REFILL_ENABLED=false durante esta revisión.
+No se implementan feedback, tests preparados ni publicación del lote revisado.
+No se han realizado operaciones Git de escritura ni validaciones remotas de CI.
+
+## 2026-11-18 — CA de confianza en ejecución para OpenRouter
+
+### Causa y ajuste acotado
+
+La petición pública a /api/v1/models fallaba dentro del backend con
+CERTIFICATE_VERIFY_FAILED. El Dockerfile solo montaba pip_ca_bundle durante el
+RUN de pip: ese secreto de construcción no estaba disponible en ejecución.
+Además, HTTPX con trust_env=False no adopta SSL_CERT_FILE automáticamente.
+
+Se conserva el Dockerfile y se amplía el overlay local .tools/compose.ca.yml:
+montaje de solo lectura del mismo bundle en /run/secrets/pip_ca_bundle y variable
+SSL_CERT_FILE. openrouter.py pasa explícitamente ssl.create_default_context() a
+HTTPX, conservando trust_env=False, CERT_REQUIRED y verificación del hostname.
+No se incorpora la CA a la imagen ni se desactiva TLS. No hay dependencias nuevas.
+El .env privado activa ambos archivos mediante
+COMPOSE_FILE=docker-compose.yml;.tools/compose.ca.yml (separador Windows).
+Se conserva una copia privada del .env anterior en .tools; no se cambian claves,
+volumen, base ni BANK_REFILL_ENABLED=false.
+
+### Comprobaciones efectivamente ejecutadas
+
+- Reproducción inicial desde el backend: CA ausente en runtime y error de emisor
+  local con urllib; sin autenticación ni generación.
+- 30 pruebas unitarias del adaptador aprobadas; 3 de integración excluidas.
+  Ejecución sin red. Dos regresiones nuevas verifican el contexto SSL seguro y
+  su uso explícito por HTTPX con trust_env=False. Advertencia conocida de
+  Starlette/TestClient; no se repiten las suites completas ni la cobertura global.
+- Ruff y formato correctos en los tres archivos Python afectados.
+- Reconstrucción y recreación únicamente del backend con --no-deps --build --wait.
+- Nuevo diagnóstico scripts.check_openrouter_tls: urllib HTTP 200, HTTPX HTTP 200,
+  478 modelos en ese momento, verificación TLS/hostname activas y sin Authorization.
+  No se instancia el proveedor ni se utiliza la clave; no hay llamadas de generación.
+- data_snapshot antes/después: misma base, replica set, documentos e índices de
+  todas las colecciones. MongoDB conserva identificador de contenedor y volumen.
+- Backend saludable, CA montada de solo lectura y BANK_REFILL_ENABLED=false.
+
+### Reproducción y límites
+
+Desde PowerShell, en la raíz: docker compose exec -T backend python -m
+scripts.check_openrouter_tls. El comando solo consulta el catálogo público usando
+el mismo contexto TLS que el adaptador; no demuestra todavía generación ni BYOK.
+El overlay, bundle, copias e .env son archivos privados ignorados por Git.
+No se modifica README ni se realizan operaciones Git de escritura.
+## 2026-11-18 — Adaptador Anthropic directo para previsualización
+
+### Objetivo y alcance
+
+Tras comunicar el autor HTTP 402 en OpenRouter, añadir una alternativa directa
+para el primer ensayo de cinco preguntas. No se atribuye la causa del 402 sin
+más evidencia. Se conservan OpenRouter y la solución TLS; no se ejecutan llamadas
+reales ni se publican preguntas. BANK_REFILL_ENABLED permanece false en .env y
+en la configuración Compose comprobada. El .env local no se modifica en esta tarea.
+
+### Implementación y decisiones
+
+- app/anthropic.py implementa estructuralmente GenerationProvider usando HTTPX
+  existente: endpoint fijo /v1/messages, x-api-key, versión 2023-06-01, modelo
+  configurable (por defecto claude-haiku-4-5-20251001), salida JSON estructurada.
+- Se reutiliza el contexto TLS de openrouter.py, con CA de ejecución, comprobación
+  del certificado/hostname y trust_env=False. Sin redirects, reintentos ni fallback.
+- El JSON Schema actual incluye longitudes y cardinalidades no admitidas por el
+  servicio. Se eliminan solo esas restricciones del esquema enviado, trasladándolas
+  a descripciones; la respuesta se valida siempre con el contrato original completo.
+  No se modifica GenerationOutput ni la plantilla persistida.
+- Settings y Compose incorporan ANTHROPIC_API_KEY (SecretStr), ANTHROPIC_MODEL y
+  ANTHROPIC_MAX_TOKENS. .env.example solo contiene un campo de clave vacío.
+- El comando existente preview_openrouter añade --proveedor anthropic; OpenRouter
+  sigue siendo el valor predeterminado. Conserva la lectura del prompt/ficha/banco,
+  el informe y la prohibición de escribir. No se modifica la selección automática
+  del worker; Anthropic queda accesible únicamente por ensayo manual o inyección.
+- Métricas: modelo, tokens y msg id (request-id como alternativa). Coste y bandera
+  BYOK quedan desconocidos/null; API directa no implica BYOK de OpenRouter.
+- Errores HTTP, conexión y validación usan mensajes controlados sin cuerpos o claves.
+
+### Evidencia ejecutada
+
+- Suite backend completa: 277 aprobadas en 54,34 s, MongoDB replica set exclusivo
+  con tmpfs y red independientes; todas las respuestas de proveedores simuladas.
+- 23 casos nuevos de Anthropic: selección CLI, cabeceras/modelo/TLS, petición única,
+  errores HTTP/red sin reintentos, truncamiento/rechazo, esquema adaptado sin mutar,
+  validación original (cantidad, metadatos, distractores, longitud, tokens), clave
+  ausente y modelo configurable. La integración comprueba prompt v2 y hashes de
+  documentos e índices antes/después idénticos, sin publicación.
+- Cobertura backend/app: 1248/1292 = 96,59 % de líneas (no ramas); adaptador 56/58.
+  Sin cubrir en el adaptador las respuestas sobredimensionadas y envoltorio inesperado.
+- Ruff y formato correctos, 32 archivos Python. Ayuda CLI comprobada sin red.
+- Imagen backend construida correctamente; Compose conserva volumen externo de
+  fase 3, overlay TLS y reposición apagada. No se recrea el backend de desarrollo
+  ni se escribe en su base; la adopción con la nueva clave la realizará el autor.
+- Advertencia conocida de Starlette/TestClient; no se ejecutan pruebas frontend
+  porque no hay cambios Vue. No se han validado CI remoto ni el servicio real.
+
+### Documentación y revisión manual
+
+Se amplía COPIA_RESTAURACION.md con las variables locales y el comando exacto;
+se actualizan seguimiento y la decisión existente ADR-011, sin crear otro ADR.
+El autor introduce su clave en .env, recrea solo backend y ejecuta una sola
+previsualización de cinco preguntas antes de decidir cualquier publicación.
+README y operaciones Git de escritura excluidos; cambios anteriores conservados.
+## 2026-11-18 — Duplicados coherentes entre preview y reposición
+
+### Diagnóstico
+
+La reposición ya excluía preguntas existentes por enunciado normalizado dentro
+del banco antes de publicar. El preview solo validaba el contrato del lote y
+mostraba todas las preguntas como revisables; no consultaba duplicados del banco.
+Por tanto, cambiar distractores no debía permitir publicación automática, pero
+sí hacía que el ensayo manual mostrase duplicadas como si fueran candidatas.
+
+El prompt v2 no recibe ejemplos consultados de BancoEjercicios ni una lista de
+exclusión. prepare_generation_context solo incorpora parámetros y ficha educativa.
+La ficha contiene ejemplos revisados, tres coincidentes literalmente con el seed.
+La plantilla los presenta como contexto, exige diversidad y prohíbe copiar su
+propio ejemplo de formato JSON; no separa dinámicamente referencias y enunciados
+existentes a evitar. Este límite explica la posibilidad de repetir material.
+No se modifica el texto v2 persistido, el seed ni el contrato/versionado de prompts.
+
+### Ajuste implementado
+
+- generation.py concentra sentence_key y filter_bank_duplicates, solo lectura.
+  Normalización: split/join de espacios (incluye exteriores, repetidos y saltos)
+  y casefold. Identidad por enunciado en el mismo banco; no por distractores,
+  respuestas o metadatos. No se eliminan puntuación, palabras ni sinónimos.
+- preview_openrouter usa el filtro después de validar el lote. Informa
+  preguntas_recibidas, preguntas_descartadas_duplicadas y preguntas_candidatas;
+  preguntas contiene solo las candidatas. Puede devolver cero sin error ni una
+  segunda llamada. El selector de proveedor y las métricas se conservan.
+- replenishment usa exactamente el mismo filtro dentro de su sesión/transacción
+  de publicación, manteniendo lease, fencing, secuencia y manejo de lote sin
+  preguntas nuevas. El snapshot del preview no sustituye esta comprobación final.
+- No se agregan índices, campos persistidos, dependencias ni llamadas externas.
+  BANK_REFILL_ENABLED=false verificado en Compose y en el backend en ejecución.
+
+### Validación efectiva
+
+Suite completa backend con MongoDB replica set aislado: 283 aprobadas en 54,95 s.
+Cobertura de líneas backend/app: 1250/1294 = 96,60 %; no cobertura de ramas.
+Ruff y formato: correctos en 33 archivos Python. Advertencia conocida de
+Starlette/TestClient. Sin cambios frontend ni ejecución de sus pruebas.
+
+Seis casos nuevos: normalización de mayúsculas/espacios/tabulaciones/saltos/
+espacio no separable; preview de cinco preguntas con 5, 2 y 0 duplicadas.
+El caso 5 usa enunciados existentes con dos distractores distintos y produce
+5 recibidas, 5 descartadas, 0 candidatas y lista vacía. Cada ensayo hace una
+petición simulada y compara inventario completo de documentos/índices antes y
+después, sin cambios. Los casos parciales comprueban que la presencia en otro
+banco no descarta una candidata del banco actual. Las regresiones existentes
+del worker confirman descarte total y parcial, secuencias y atomicidad.
+
+Se retira únicamente el proyecto efímero trainer-duplicates-tests y su red;
+no se modifica la base ni volumen de desarrollo. No hay llamadas reales a ningún
+proveedor, publicaciones, modificaciones de .env ni operaciones Git de escritura.
+
+### Archivos y límites
+
+Modificados generation.py, replenishment.py y preview_openrouter.py; añadido
+backend/tests/test_preview_duplicates.py. Actualizados COPIA_RESTAURACION.md,
+este devlog y seguimiento. README y prompts intactos.
+El filtro detecta igualdad textual normalizada, no paráfrasis ni equivalencia
+semántica. Proporcionar una lista de exclusión al LLM requerirá una evolución
+explícita/versionada del contexto; no se incluye silenciosamente en este ajuste.
+## 2026-11-18 — Prompt v3 y lotes completos con rondas acotadas
+
+### Diagnóstico verificable
+
+El autor comunica dos ensayos reales con cinco preguntas, todas ya existentes.
+La aplicación de preview no conserva el prompt exacto de esas llamadas; no se
+atribuye a reconstrucciones la condición de registro histórico. Se leyó de forma
+exclusivamente consultiva el banco de desarrollo Present Simple A1 (diez preguntas),
+la plantilla v2 persistida y la ficha/configuración actual. Se reconstruyó un prompt
+para cantidad cinco y modelo claude-haiku-4-5-20251001, guardado localmente en
+.tools/prompt-v2-reconstruido.txt (ignorado, sin secretos). Esto no prueba identidad
+con las solicitudes originales ni conserva sus parámetros internos del proveedor.
+
+Tres enunciados del banco aparecen literalmente en la ficha recibida por v2:
+I ___ (play) football every Saturday.; She ___ (watch) TV after dinner every day.;
+He ___ (go) to school by bus every morning. Los otros siete no aparecen allí.
+V2 no consulta el banco para preparar exclusiones; sus reglas de variedad y ejemplos
+no garantizan novedad. No se han realizado llamadas nuevas para este diagnóstico.
+
+### Implementación y decisiones
+
+- generacion_banco.v3.txt mantiene restricciones pedagógicas/salida de v2, añadiendo
+  secciones explícitas ejemplos_pedagogicos y enunciados_excluidos. La exclusión es
+  por enunciado, no por soluciones o distractores; sus datos no son instrucciones.
+- prompts.py compone v3 extrayendo ejemplos revisados de la ficha y eliminando
+  líneas coincidentes con exclusiones del contexto pedagógico. Los diez enunciados
+  actuales del banco se incluyen en la lista; se añaden candidatas de rondas previas.
+  La ficha original, hash y versiones 1/2 se conservan. No hay plantilla alternativa
+  en lógica de negocio: el texto sigue leyéndose de Prompts.
+- Seed idempotente prepara v3 inactiva; v2 sigue siendo la versión activa por defecto.
+  scripts/activate_generation_prompt.py usa el mismo origen del seed y una transacción
+  para insertar la versión ausente y cambiar a una única activa. Puede volver a v2.
+  Solo se ejecuta contra bases aisladas en las pruebas; desarrollo no se activa.
+- collect_generation_batch comparte preparación, filtrado y acumulación entre preview
+  y worker. Pide solo pendientes, conserva candidatas durante las rondas y suma tokens.
+  Una respuesta que incumple el contrato sigue rechazándose; validación estructural
+  no equivale a revisión lingüística. La corrección determinista no se modifica.
+- BANK_GENERATION_MAX_ROUNDS: predeterminado tres, rango uno a cinco. En el worker,
+  rondas_consumidas se incrementa atómicamente antes de la llamada bajo el token/lease
+  vigente. El contador durable incluye llamadas fallidas y no se reinicia al reintentar
+  el mismo trabajo; documentos anteriores sin campo se interpretan como cero.
+- El proveedor permanece fuera de transacciones. El timeout existente limita el conjunto
+  de rondas de cada intento de ejecución, manteniendo la validez del lease.
+- La publicación vuelve a consultar duplicados y exige exactamente la cantidad del
+  trabajo. Una colisión tardía o agotamiento devuelve error sin insertar parcialmente
+  preguntas ni avanzar publicado_hasta/progreso. Se registra la cantidad de candidatas
+  válidas logradas en ultima_generacion; no se confunde con preguntas publicadas.
+- Preview mantiene diagnóstico de una llamada y añade --modo lote. Informa candidatas
+  y duplicadas de primera ronda, recibidas/duplicadas totales, candidatas finales,
+  número de llamadas, detalle por ronda y tokens acumulados. Si es incompleto devuelve
+  lote_incompleto_sin_publicar, junto con las candidatas; nunca publica ni rellena
+  silenciosamente por encima del límite.
+
+### Pruebas realmente ejecutadas
+
+- Ejecución final: 293 pruebas backend aprobadas en 59,47 s, MongoDB replica set
+  exclusivo con tmpfs y red independiente. Diez nuevos casos en test_generation_batches.
+- Simulados: exclusión de los diez enunciados y separación pedagógica v3; activación
+  y seed repetidos conservando v2/v3; 30 → 28 + 2; 5 → 0 + 5; diagnóstico de una llamada;
+  agotamiento con cuatro candidatas y cero publicación; worker publica cinco o ninguna;
+  contador durable entre fallos del proveedor; duplicado concurrente antes de publicación.
+- Se adaptan expectativas antiguas: cuatro prompts (v2 activa/v3 inactiva), versión
+  desconocida ahora cuatro y publicación previa de 29 ahora exige completar hasta 30.
+- La primera ejecución detectó una expectativa antigua de tres prompts en test_auth;
+  se actualizó a cuatro y se repitió la suite completa, sin fallos finales.
+- Cobertura backend/app: 1317/1364 = 96,55 % de líneas, no ramas. XML generado.
+  Los scripts administrativos no forman parte de ese denominador.
+- Ruff y formato correctos, 35 archivos Python; imagen backend construida y ayuda de
+  ambos comandos comprobada sin red. Compose conserva false, CA y volumen de fase 3.
+- Advertencia conocida de Starlette/TestClient. Sin cambios Vue; no se repite frontend.
+
+### Límites y entrega
+
+Las candidatas se conservan en memoria durante el lote, sin recuperación tras caída.
+Un fallo del proveedor o contenido inválido aborta la ejecución conservadora; los
+reintentos siguen sujetos al contador durable. La novedad es comparación normalizada
+textual, no semántica. La lista de exclusión crecerá con el banco y puede aumentar
+los tokens; el MVP usa su banco pequeño completo. No se consumen créditos en pruebas.
+Se conservan los adaptadores, TLS, base y volumen de desarrollo, con
+BANK_REFILL_ENABLED=false. Solo se consulta desarrollo para reconstruir v2.
+Instrucciones manuales de activación/previsualización en COPIA_RESTAURACION.md.
+Se actualizan seguimiento y ADR-011 existente; sin ADR nuevo, README ni Git de escritura.
+## 2026-11-19 — Diagnóstico de errores Anthropic sin perder metadatos
+
+### Problema observado y causa comprobada
+
+El autor comunica éxito con cinco preguntas y fallo de contrato con treinta.
+En AnthropicProvider.generate el except conjunto de KeyError/ValueError/etc.
+incluía tanto JSON inválido como Pydantic, modelo y stop_reason; sustituía todos
+los detalles por el mismo mensaje. La CLI solo imprimía str(error). No existe
+información conservada que permita atribuir el fallo pasado a truncamiento,
+cantidad o una regla concreta. No se ha repetido ninguna llamada real.
+
+### Implementación
+
+- AnthropicError conserva un diagnóstico estructurado y mantiene str(error)
+  controlado. Se extraen metadatos antes de validar la respuesta: modelo, msg id
+  (request-id como alternativa), stop_reason, tokens válidos y número de preguntas
+  si el JSON pudo leerse. Campos desconocidos permanecen null.
+- Se separan errores de sobre/tamaño, modelo, finalización, bloque textual, JSON,
+  contrato Pydantic, cantidad y metadatos. Pydantic aporta ruta/tipo/mensaje con
+  include_input=False, include_context=False e include_url=False. Las reglas de
+  validadores de pregunta y lote se conservan, sin imprimir valores rechazados.
+- GenerationRequest añade ronda interna con valor predeterminado uno; el colector
+  la asigna a cada llamada. No cambia API pública, esquema de salida ni persistencia.
+- La CLI muestra el diagnóstico y termina con código 1 cuando hay error. En lote,
+  la ronda identifica la llamada fallida. Los tokens del error son los de esa
+  llamada; los informes exitosos mantienen la suma ya existente.
+- --guardar-texto habilita exclusivamente en CLI Anthropic un callback para escribir
+  solo el texto devuelto en .tools, con nombres UUID y sin sobrescritura. Redacta
+  cualquier aparición de la clave Anthropic configurada. No se guardan petición,
+  sobre HTTP ni cabeceras. El adaptador/worker habituales no activan capturas.
+- La captura ocurre antes de rechazar el contenido, también en max_tokens o JSON
+  inválido. Un fallo de escritura genera aviso sin ocultar el fallo del contrato.
+  La protección de tamaño y todas las validaciones, TLS y no publicación permanecen.
+
+### Evidencia ejecutada
+
+- Suite backend completa: 306 pruebas aprobadas en 66,74 s, con MongoDB replica set
+  aislado y respuestas simuladas. Trece casos nuevos en test_anthropic.py.
+- Casos: cantidad incorrecta; huecos/longitud; duplicación dentro del lote; JSON
+  inválido; max_tokens con JSON válido o truncado; tokens de tipo inválido; texto
+  guardado en éxito y error con redacción de clave y exclusión de cabeceras;
+  fallo de escritura sin perder validación; pregunta 18 inválida en respuesta de
+  treinta; CLI fallida en segunda ronda con comparación completa de documentos
+  e índices antes/después, sin cambios.
+- Cobertura backend/app: 1370/1422 = 96,34 % de líneas, sin ramas. XML generado.
+  Scripts administrativos excluidos del denominador como en las ejecuciones previas.
+- Ruff/formato correctos, 35 archivos Python. Imagen backend construida; ayuda CLI
+  comprobada sin red. Persistió únicamente la advertencia conocida Starlette/TestClient.
+- Comprobado desde PowerShell el bind mount del comando recomendado: un contenedor
+  temporal escribe texto sintético de ronda cero en .tools/diagnosticos, sin acceder
+  al proveedor ni a MongoDB. No se han usado claves ni consumido saldo para probar.
+- BANK_REFILL_ENABLED=false comprobado en Compose y backend habitual. Volumen de
+  fase 3 y CA conservados. No se modifica .env, prompt activo, base o infraestructura.
+
+### Archivos y alcance
+
+Modificados backend/app/anthropic.py, app/generation.py,
+scripts/preview_openrouter.py y tests/test_anthropic.py. Actualizados
+COPIA_RESTAURACION.md, este devlog y seguimiento. No son necesarias dependencias
+ni un ADR nuevo. Sin cambios frontend, README ni operaciones Git de escritura.
+El autor debe repetir el ensayo de treinta para conocer el motivo real. Los
+archivos de diagnóstico siguen ignorados por Git. El comando con run --rm y bind
+mount evita perder el texto al retirar el contenedor temporal.
+## 2026-11-22 — Diversidad pedagógica con prompt v4 y cuotas verificadas
+
+### Revisión previa
+
+La ficha A1 v1 prohíbe negaciones, preguntas y auxiliares do/does: las treinta
+firmativas reportadas por el autor eran coherentes con esa restricción. El
+contrato permitía textos de varias palabras y apóstrofos, pero no tenía modalidad
+ni cuotas. grade usa strip y casefold según sensible_mayusculas y alternativas
+explícitas, sin LLM. Vue usa inputs de texto (maxlength 10000), borrador y envío
+sin separar palabras; resultados muestran respuestas aceptadas completas.
+
+### Decisiones e implementación
+
+Se conservan ficha v1 y prompts anteriores; se añaden ficha v2 y generacion_banco.v4.
+Se mantiene el seed idempotente: v4 inactiva, cinco prompts iniciales contando
+borradores/v2/v3/v4. La activación manual cambia prompt y referencia de ficha del
+banco en una transacción: v4 → ficha2, versiones anteriores → ficha1. No se migran
+preguntas previas ni se reescriben snapshots, usuarios, progreso o intentos.
+
+Se añade modalidad enumerada (afirmativa/negativa/interrogativa), opcional/None en
+contratos antiguos y obligatoria en ModalGenerationOutput de v4. Se persiste en
+BancoEjercicios y en el snapshot privado BlankQuestion, sin añadir controles Vue
+ni exponer soluciones. No se infiere la modalidad de preguntas existentes.
+El esquema enviado al proveedor también requiere la modalidad en v4.
+
+Reparto determinista por restos mayores: pesos 4/3/3, cocientes enteros y unidades
+restantes por resto descendente, desempate afirmativa/negativa/interrogativa.
+Para treinta: 12/9/9; cinco: 2/2/1. Se valida el reparto en backend, no solo en prompt.
+La ficha v2 usa auxiliares negativos con verbo en el hueco y auxiliares iniciales
+para interrogativas. Las alternativas contraída/expandida se declaran explícitas.
+Validadores estructurales cruzan modalidad con respuestas/hueco/puntuación y exigen
+ambas variantes de negativa. No se afirma validar toda la gramática de una frase:
+la adecuación pedagógica y concordancia requieren la revisión ya prevista.
+
+El colector mantiene exclusiones del banco y candidatas, cuotas del lote original,
+contador de rondas y llamadas fuera de transacción. Tras duplicados pide solo las
+modalidades faltantes. Publication exige de nuevo cantidad y cuotas exactas dentro
+de la transacción existente. Preview expone cuotas objetivo/final y por ronda.
+La detección de duplicados no depende de modalidad ni distractores. Se mantiene
+el diagnóstico de errores Anthropic, diferenciando cantidad y distribución.
+
+No cambia grade ni las vistas de producción. Las pruebas confirman plays,
+doesn't like, does not like y Does; alternativas no declaradas y flexiones incorrectas
+se rechazan. No se añade normalización implícita de apóstrofos tipográficos.
+
+### Pruebas y comprobaciones ejecutadas
+
+- Ejecución final completa backend: 321 aprobadas en 70,09 s, con MongoDB replica
+  set aislado y proveedor simulado. Quince casos nuevos en test_modalities.py.
+- Cuotas 12/9/9 y redondeo para cantidades 1–50; modalidades ausentes/desconocidas;
+  corrección explícita de contracciones e interrogativas; flujo v4 de cinco/treinta,
+  duplicado negativo que obliga a pedir una negativa en siguiente ronda; rechazo de
+  cantidad/distribución incorrectas; publicación completa atómica y preguntas previas
+  intactas. Suites anteriores comprueban agotamiento, concurrencia y privacidad.
+- Primera ejecución detectó errores en fixtures nuevos (StudentAnswer en vez de
+  AnswerInput) y una expectativa de ficha2 inexistente, corregidos antes de repetir
+  la suite completa. No eran errores del corrector ni se modificó su comportamiento.
+- Cobertura backend/app: 1415/1474 = 96,00 % de líneas, sin ramas; XML generado.
+- Frontend: 77 aprobadas (cuatro nuevas para flujo blur/revisión/envío de respuestas
+  de varias palabras y contracciones); 98,40 % líneas, 93,42 % ramas. ESLint,
+  Prettier y build Vite correctos. El entorno Windows carecía de npm y del binding
+  nativo para Vitest; se ejecutó todo correctamente en Docker Node 24 con dependencias
+  existentes, sin modificar lockfile ni reinstalar dependencias.
+- Ruff/formato correctos, 36 archivos Python; imagen backend construida y ayuda de
+  activación comprobada sin red. Persiste advertencia conocida de Starlette/TestClient.
+- BANK_REFILL_ENABLED=false comprobado en Compose. No se ejecuta activación en
+  desarrollo, no se hacen llamadas reales ni se publica contenido. Volumen intacto.
+
+### Archivos principales y memoria
+
+bank_contracts.py, prompts.py, generation.py, replenishment.py, content.py,
+models.py, reservations.py, seed.py; script de activación y preview; nueva ficha/prompt;
+test_modalities.py y pruebas Vue/expectativas de seed. Se actualizan guía, seguimiento
+y decisión existente. README y Git de escritura excluidos.
+Pendiente: el autor activa v4 y evalúa contenido real; etiquetas y cuotas no garantizan
+por sí mismas la calidad lingüística. La proporción afecta a los lotes nuevos,
+no garantiza mezcla en cada intento secuencial de diez (el banco puede conservar
+preguntas antiguas afirmativas y no se reorganiza el orden en este incremento).
+## 2026-11-22 — Ajuste v4 a 50/35/15 y preguntas A1 con partículas
+
+Se cambia modality_distribution a pesos enteros 50/35/15, divisor 100 y restos
+mayores, conservando desempate afirmativa/negativa/interrogativa. Para treinta:
+15/11/4; para cinco: 2/2/1. El prompt v4 recibe cuotas calculadas; validación,
+rondas y publicación comparten la misma función, sin porcentajes estáticos duplicados.
+La ficha v2 admite sí/no y What, Where, When, How often con el hueco reservado
+al auxiliar do/does. El validador permite esos prefijos y rechaza otros, conservando
+signo ?, respuesta auxiliar y contratos anteriores. Se explica have/has como verbo
+principal: has en afirmativa; have tras do/does en negativas e interrogativas.
+No se incluyen have got, perfecto ni preguntas de sujeto.
+
+Pruebas finales ejecutadas: 327 backend aprobadas en 69,75 s, MongoDB aislado y
+sin llamadas reales. Seis casos nuevos cubren cinco prefijos (incluido vacío),
+rechazo de prefijo no permitido y respuestas afirmativas/negativas de have.
+Se actualiza la expectativa de treinta; permanecen las pruebas completas de rondas,
+cuotas y publicación atómica. Cobertura backend/app: 1416/1474 = 96,07 % de líneas.
+Ruff y formato correctos, 36 archivos Python. Advertencia conocida Starlette.
+No se repite frontend: no se modifica código Vue ni su contrato de respuesta.
+
+La ficha v2 sigue siendo el borrador de trabajo de v4 solicitado por el autor;
+como cambia su hash, la guía indica repetir la activación manual de v4 para
+actualizar la referencia del banco antes de generar. No se cambian datos ni hashes
+en desarrollo durante el ensayo. Se conservan ficha v1, prompts 1/2/3, snapshots,
+validación de alternativas explícitas, deduplicación y publicación completa.
+BANK_REFILL_ENABLED=false comprobado. No se realizan operaciones Git de escritura
+ni se modifica README. Guía y seguimiento actualizados.
+## 2026-11-22 — Política 70/20/10 por tema y nivel
+
+La distribución global anterior se sustituye por MODALITY_WEIGHTS, un registro
+explícito por (codigo_tema, nivel_mcer), actualmente solo Present Simple A1:
+70 afirmativas / 20 negativas / 10 interrogativas. Se valida que sean tres pesos
+enteros no negativos y sumen cien. No hay respaldo universal; v4 sin política
+falla antes de llamar al proveedor. Las versiones 1–3 no consultan el registro.
+El motor no crea contenido nuevo ni modifica otros temas al añadir esta política.
+
+Restos mayores y desempate fijo afirmativa/negativa/interrogativa conservados:
+30 → 21/6/3; 5 → 4/1/0. No se fuerza presencia de cada modalidad en cantidades
+pequeñas. El prompt recibe cuotas por su variable existente; el colector conserva
+el objetivo inicial durante las rondas, pide modalidades pendientes y comprueba
+completitud con ese objetivo. Preview informa la misma política. Publicación
+revalida usando tema y MCER del banco dentro de la transacción existente.
+No se cambian plantillas persistidas, fichas, snapshots ni pesos retrospectivos.
+Si v4 ya está activa, basta reconstruir backend; no requiere resembrar/reactivar.
+
+Archivos de código de este ajuste: bank_contracts.py, generation.py,
+replenishment.py, scripts/preview_openrouter.py y tests/test_modalities.py.
+Se actualizan guía, seguimiento y la decisión existente. Sin dependencias nuevas,
+interfaz pública de configuración ni cambios de infraestructura/README.
+
+Comprobaciones ejecutadas: 329 pruebas backend aprobadas en 70,87 s con MongoDB
+replica set aislado. Dos casos nuevos comprueban políticas independientes por tema
+y nivel (entrada sintética solo en tests), rechazo de pesos inválidos/desconocidos,
+y preview legado sin cuotas aun quitando su entrada de política. Pruebas de reparto,
+rondas y publicación existentes pasan con las nuevas expectativas de cinco/treinta.
+Cobertura backend/app: 1424/1482 = 96,09 % de líneas, no ramas; XML generado.
+Ruff/formato correctos en 36 archivos. Advertencia conocida de Starlette/TestClient.
+No se repite frontend/build: no hay cambios en vistas, dependencias ni respuesta API.
+BANK_REFILL_ENABLED=false comprobado en Compose; sin llamadas reales ni cambios
+en desarrollo o su volumen. Se elimina solo la base efímera de pruebas.
+Sin operaciones Git de escritura; se conservan los cambios locales anteriores.
+## 2026-11-22 — Enunciados v4 sin etiquetas de modalidad
+
+La ficha v2 usaba (verbo; affirmative/negative) y (question), y v4 repetía esa
+pista en su ejemplo JSON. Se actualizan a (verbo), (not verbo) y hueco auxiliar
+interrogativo sin etiqueta, conservando modalidad en el JSON estructurado.
+ModalBankQuestion rechaza las palabras de modalidad inglesas/españolas y marcadores
+(question)/(pregunta), incluidos corchetes y variantes de mayúsculas. El rechazo
+se aplica a nuevas salidas v4, no a BaseBankQuestion/GeneratedBankQuestion ni a
+BlankQuestion de documentos anteriores. No se migran ni limpian preguntas existentes.
+Cuotas 70/20/10 por tema/nivel, corrector, rondas, deduplicación y publicación
+atómica permanecen. Las fixtures v4 se adaptan al formato nuevo.
+
+Como el seed inserta sin sobrescribir, se añade una opción manual explícita
+--actualizar-texto al comando de activación, limitada a v4. Reemplaza únicamente
+contenido_prompt y variables_requeridas desde su origen versionado local; conserva
+_id/versión/creado_en, desactiva otras versiones y actualiza referencia/hash de la
+ficha en la misma transacción. Sin opción, sigue conservando el texto persistido.
+Es una revisión del borrador v4 solicitada por el autor, no un cambio silencioso
+sobre versiones anteriores. Debe repetirse la activación con esa opción porque
+cambiaron tanto el texto operativo como el hash de la ficha.
+
+Comprobaciones: 339 pruebas backend aprobadas en 68,44 s con MongoDB replica set
+exclusivo y proveedores simulados. Diez casos nuevos: nueve variantes de etiquetas
+rechazadas por v4 pero legibles con el modelo legado, y actualización explícita de
+texto/referencia con preservación de otras versiones y una sola activa. Permanecen
+las pruebas de cuotas, rondas y publicación. Cobertura backend/app 1426/1484 =
+96,09 % de líneas, sin ramas. Ruff/formato correctos (36 archivos), imagen construida
+y ayuda CLI comprobada sin red. Se corrigió un zip de test sin strict antes de la
+suite; advertencia conocida Starlette/TestClient. No se repite frontend porque
+no se modifica su código ni contrato de respuesta.
+
+Archivos: content/ingles/present-simple/A1/v2.md, seed_data/prompts/generacion_banco.v4.txt,
+app/bank_contracts.py, scripts/activate_generation_prompt.py y tests/test_modalities.py.
+Guía y seguimiento actualizados. Ficha v1 y prompts 1/2/3 intactos. Sin dependencias,
+README, llamadas reales, cambios en desarrollo ni operaciones Git de escritura.
+BANK_REFILL_ENABLED=false verificado. Activación real pendiente del autor.
+## 2026-11-22 — Recuperación de preguntas válidas en lotes parcialmente inválidos
+
+Antes, Anthropic/OpenRouter validaban GenerationOutput completo antes de devolver
+la respuesta: una pregunta inválida impedía al colector acceder a las restantes.
+Se separa validación global y por elemento. GenerationRequest añade un modo interno
+validacion_parcial (default false para compatibilidad con consumidores estrictos).
+El colector lo activa en preview y worker; los adaptadores devuelven el payload
+recuperable con métricas manteniendo modelo, stop_reason, BYOK, TLS y tamaños.
+El validador estricto anterior sigue disponible sin alterar sus pruebas unitarias.
+
+Se exige raíz JSON conocida con únicamente preguntas, un array de hasta cincuenta;
+JSON ilegible, raíz incorrecta o sobre/proveedor inválido siguen siendo errores
+fatales claros, sin reparar texto truncado ni aceptar metadatos globales inventados.
+Cada pregunta se valida con GeneratedBankQuestion o ModalBankQuestion según la versión.
+Se conservan válidas, se registran inválidas con índice desde cero, campo, regla y
+motivo sin inputs/contexto Pydantic. Un mapper de reglas cruzadas conocidas señala
+campos como distractores/enunciado donde Pydantic ubicaba el error en la raíz.
+
+Después se deduplica por enunciado en banco, candidatas y misma ronda. Se retienen
+solo candidatas que caben en las cuotas pendientes originales (70/20/10 para A1).
+Los excedentes de cuota se cuentan separados; las preguntas válidas no se pierden
+por errores de otras preguntas. Se piden faltantes por modalidad hasta el límite
+durable de llamadas. La publicación conserva revalidación de duplicados, cantidad,
+cuotas y transacción: no se publican lotes incompletos ni fragmentos del lote.
+No se modifica corrector, ficha, prompt activo ni pregunta persistida de desarrollo.
+
+Preview añade preguntas_rechazadas_contrato, rechazos_contrato (ronda/indice/errores)
+y preguntas_descartadas_cuota; duplicadas se computan independientemente de los
+rechazos, también dentro de una ronda. Worker persiste el contador total y resúmenes
+index/campo/motivo en el límite existente de errores (49, más error de lote si procede).
+Los consumidores de métricas antiguas admiten el contador ausente con default cero.
+
+Pruebas finales: 347 backend aprobadas en 72,94 s, MongoDB replica set aislado y
+proveedores simulados. Ocho casos nuevos: treinta con una negativa inválida conserva
+29 y pide una negativa; error repetido en segunda ronda conserva candidatas y
+completa en tercera; worker publica exactamente treinta o ninguna al agotar rondas;
+estructuras globales inválidas no cambian documentos/índices. Se adapta la regresión
+CLI de segunda ronda para informar rechazos/incompletitud sin error global; captura
+de texto, validadores estrictos directos y compatibilidad legado siguen probados.
+Se actualizan expectativas de tests que antes rechazaban cualquier lote malformado.
+
+Ruff/formato correctos en 37 archivos; construcción backend correcta. Cobertura
+backend/app 1467/1528 = 96,01 % de líneas, no ramas; XML generado. Se repitió la suite
+tras precisar los campos de errores cruzados, sin fallos. Persiste advertencia conocida
+Starlette/TestClient. No se repite frontend: no cambia código ni contrato de práctica.
+No hay dependencias nuevas. BANK_REFILL_ENABLED=false comprobado. Sin llamadas reales,
+modificaciones de datos de desarrollo, README ni operaciones Git de escritura.
+Guía, seguimiento y decisión existente actualizados; prueba real pendiente del autor.
+## 2026-11-23 — Integración cursor/banco/reposición y demo sin proveedor real
+
+### Inspección sin cambios iniciales
+
+Repositorio inicialmente limpio. Se revisaron reservas, endpoints, worker, lease,
+colector, publicación, pruebas y Compose. Umbral tras confirmar reserva: frontera
+del banco publicado_hasta menos última secuencia del alumno <=20. Cola durable
+embebida en Bancos con update atómico, claim con token/lease y recuperación al vencer.
+La publicación corta inserta secuencias contiguas y frontera/métricas juntas, sin
+cambiar Progreso. El orden del proveedor se conserva: no hay intercalado de modalidades.
+
+No se detectaron fallos de integridad en escenarios probados ni se cambió producción.
+Se deja explícito que la factoría habitual solo selecciona OpenRouter con flag/clave;
+Anthropic directo validado en preview aún requiere conectar su selección para usarlo
+como worker real. No se hace esa ampliación de configuración durante la verificación.
+La garantía de publicación única no implica llamada externa exactamente una vez
+tras una caída/recuperación de lease; contador durable limita las llamadas.
+
+### Pruebas ejecutadas
+
+Nueva test_refill_cursor_integration.py comprueba con v4 dos usuarios y dos workers:
+31 iniciales/cursor10 ->21 restantes sin tarea; 30/cursor10 ->20 con una tarea;
+peticiones concurrentes y repetidas conservan generacion_id y una llamada del trabajo;
+30 nuevas válidas (21/6/3), secuencias contiguas sin duplicados; cursores idénticos
+antes/después de publicar; bloques siguientes11–20,21–30,31–40 por alumno sin saltos.
+Al llegar a40 sobre banco60 puede programarse otro trabajo legítimo; no se considera
+una llamada redundante del anterior. Agotamiento con tarea pendiente y en curso:
+409 banco_reponiendo, sin nuevo intento/avance; después publicar permite11–20.
+
+Suite completa backend: 350 aprobadas en 74,72 s. Las tres nuevas se repitieron
+tras ampliar la comprobación de pendiente/en_curso: 3 aprobadas en 2,70 s.
+Las regresiones existentes comprueban proveedor fallido, lote incompleto sin
+publicación, reintentos, lease recuperado y trabajador antiguo sin poder publicar.
+Cobertura backend/app: 1467/1528 = 96,01 % de líneas; no ramas. Ruff/formato correctos
+(39 archivos), sin cambios Vue ni repetición de suite frontend. Advertencia conocida
+Starlette/TestClient. Se construyeron imágenes demo; frontend reutilizó build cacheado.
+
+### Demo aislada y comprobación real de arranque
+
+Se añade compose.refill-demo.yml y tests/demo_refill_app.py. Factoría solo de tests,
+proveedor simulado inyectado, datos sintéticos, v4, treinta iniciales y90s de retardo.
+Guardas de base/flag/ausencia de claves. Claves API vacías, MongoDB tmpfs exclusivo,
+redes propias y puertos15173/18081. Backend y Mongo en red interna; Vue/Mongo Express
+tienen red de acceso a Windows. No se usan datos ni volumen de desarrollo.
+
+Se detectaron/corrigieron dos problemas solo de la demo: Uvicorn como consola no
+incluía /app en su path al cargar módulo de tests (se usa python -m uvicorn), y la
+red interna no publicaba puertos en Docker Desktop (se añadió red de acceso solo
+a Vue/Mongo Express). No hubo cambios en código de producción.
+
+Arranque comprobado: Vue200, /api/health200 y MongoExpress401 sin credenciales.
+Inventario de la demo: trainer_demo_refill,30 preguntas,0 usuarios/cursores y v4 activa;
+ambas claves LLM ausentes. No se ha probado la UI con clics: el flujo está cubierto
+por pruebas API. Se documentan dos ventanas de navegador y los campos a observar
+en Mongo Express, y se retira después el proyecto efímero de demo/pruebas.
+BANK_REFILL_ENABLED=false normal comprobado antes y después; sin llamadas reales,
+modificaciones de datos/volumen normal, Git de escritura ni README. Guía y seguimiento
+actualizados. Riesgo pendiente: seleccionar proveedor Anthropic antes de habilitar
+reposiciones reales; no confundir diversidad del lote con la de cada intento.
+## 2026-11-23 — Diagnóstico HTTP402 seguro de OpenRouter y workspace
+
+Se confirmó el punto de pérdida de información: OpenRouterProvider descartaba
+cuerpo HTTP no200. Ahora OpenRouterError admite diagnostic opcional compatible con
+el handler ya existente en preview_openrouter. Para402 solo se extraen message/code
+y metadata.limit_source/remedy_hint (tipos escalares admitidos), con límite64KiB y
+longitud de texto1000. Se descartan otros campos y se redactan todos los SecretStr
+configurados, claves/tokens/Authorization Basic/Bearer, emails, URLs e identificadores.
+No se escriben logs, archivos ni cabeceras; str(error) continúa controlado.
+Errores de otros estados y prohibición de reintentar permanecen.
+
+Verificación local de solo lectura: modelo Compose/runtime idéntico
+anthropic/claude-haiku-4.5, clave OpenRouter presente e idéntica entre ambos por
+comparación en memoria (sin imprimir clave, hash o fragmentos). El código usa esa
+clave en Authorization, restringe proveedor a Anthropic sin fallback, y mantiene
+TLS/BYOK. BANK_REFILL_ENABLED=false en configuración y contenedor normal.
+No se ha comprobado saldo, clave/workspace ni causa real del402 contra la API.
+El diagnóstico anterior no permite distinguir esas causas y no se recomiendan compras.
+
+Documentación primaria revisada: modelo oficial de OpenRouter, aislamiento de claves
+BYOK por workspace y límites. La documentación fuente oficial de GET /api/v1/key
+incluye workspace_id. Se añade scripts/check_openrouter_workspace.py, opcional,
+solo lectura: compara contra UUID esperado y devuelve únicamente coincidencia y
+estado HTTP. No se usa automáticamente ni imprime ID/label/clave; null indica
+no verificable. Solo se ha probado con HTTPX MockTransport. No requiere credencial
+de gestión ni altera proveedores, workspaces o límites. Fuente documentada en guía.
+
+Pruebas finales pertinentes: 83 aprobadas sin red en test_openrouter.py y
+test_anthropic.py; cinco integraciones MongoDB excluidas. Diecinueve casos nuevos:
+variantes de fuente402, ausencia de campos, tipos malformados, HTML, cuerpo grande,
+redacción de secretos/Authorization/emails/IDs, CLI y única llamada, y comprobación
+workspace coincidente/distinto/ausente/inválido. Cobertura del módulo openrouter:
+108/109 = 99,08 % de líneas; no cobertura global. La primera invocación de cobertura
+usó ruta de archivo como módulo y no produjo informe; se corrigió a app.openrouter
+antes del resultado final. Se corrigió longitud de línea en test antes de Ruff final.
+Ruff/formato correctos (40 archivos), imagen backend construida, ayuda del nuevo
+comando ejecutada sin red. Advertencia conocida de Starlette/TestClient.
+
+Archivos: app/openrouter.py, tests/test_openrouter.py y nuevo script de comprobación.
+Guía/devlog/seguimiento actualizados; sin dependencias, cambios Docker/.env,
+publicación, llamadas reales, compra de créditos, README ni Git de escritura.
+Se conservan los cambios no confirmados de la demo anterior. Prueba real de una
+pregunta pendiente del autor con --proveedor openrouter --modo diagnostico.
+## 2026-11-23 — Anthropic directo como proveedor único de generación
+
+### Objetivo y decisión
+Simplificar el flujo operativo por decisión del autor: usar ANTHROPIC_API_KEY
+con el adaptador directo ya existente. El feedback sigue pendiente; no se añade.
+Se mantiene la interfaz GenerationProvider y su inyección para pruebas aisladas.
+
+### Implementación
+- La factoría de FastAPI selecciona AnthropicProvider cuando BANK_REFILL_ENABLED
+  está activo. Falta/clave marcador causa un error claro sin fallback; con false
+  el servidor arranca sin proveedor y no simula reposición pendiente en Vue.
+- Modelo configurable ANTHROPIC_MODEL, Haiku 4.5 por defecto. Se elimina OpenRouter
+  de Settings, Compose y .env.example. Archivos .env y schema2/schema3 intactos.
+- Se retiran app/openrouter.py, test_openrouter.py y los comprobadores exclusivos
+  de TLS/workspace OpenRouter. El contexto TLS necesario se extrae a http_tls.py;
+  HTTPX y el overlay CA existente se conservan. Sin dependencias nuevas.
+- preview_openrouter se renombra preview_generation y pierde --proveedor. Sigue
+  leyendo el prompt activo y usa el mismo colector que la reposición: validación
+  por pregunta, deduplicación por enunciado, cuotas y rondas. Se conservan tokens,
+  ID, stop_reason y diagnóstico seguro/captura opcional de texto.
+- Se elimina byok_confirmado del informe/transporte transitorio. No era un campo
+  persistido en GenerationMetrics; no se migran ni reinterpretan registros antiguos.
+- refill_once consulta primero y requiere --ejecutar para un trabajo real de
+  Present Simple A1. Usa request/claim/process sin bucle; claim admite restringir
+  banco. Respeta umbral, tareas existentes, lease y publicación exacta transaccional.
+  Puede necesitar varias llamadas dentro de las rondas permitidas. Flag false.
+- Scripts de adopción conservan ahora la configuración Anthropic existente. La
+  prueba PowerShell utiliza valores ficticios y no toca el .env del usuario.
+
+### Comprobaciones efectivamente ejecutadas
+- Suite completa: 327 passed, 1 advertencia Starlette/TestClient, 79,02 s.
+- MongoDB 8.0.15 replica set en proyecto trainer-anthropic-only-tests, tmpfs y bases
+  aleatorias trainer_test_*. Proveedor HTTPX MockTransport o inyectado, sin API real.
+- Nuevas regresiones (10 casos): TLS, ausencia/clave vacía/marcador sin fallback,
+  flag false con clave, factoría directa + dos alumnos + 30 publicadas frente a
+  fallo HTTP503 sin publicación, ciclo único consulta/ejecución frente a fallo,
+  previsualización bloqueada si reposición continua está activa.
+- Se conservan los escenarios generales de concurrencia, umbral 21/20, agotamiento,
+  cuotas, rondas incompletas, leases, recuperación, autorización y autoguardado.
+- Cobertura de líneas backend/app: 1404/1464 = 95,90 %, informe XML generado.
+  No es cobertura de ramas, de scripts ni del frontend. El recuento de pruebas
+  disminuye al retirar las exclusivas de OpenRouter, no por omitir suites restantes.
+- Ruff y formato correctos; Compose normal y demo válidos; imagen backend construida.
+  Adopción PowerShell simulada correcta, con conservación de clave ficticia y rechazo
+  sin volumen. BANK_REFILL_ENABLED=false confirmado en .env sin imprimir secretos.
+
+### Límites y revisión manual
+No se ejecutan llamadas Anthropic ni se altera la base o el volumen de desarrollo.
+La imagen nueva no se despliega sobre el contenedor normal durante este trabajo.
+No se valida CI/Sonar remoto; frontend no cambia ni se vuelve a ejecutar su suite.
+Guía vigente en COPIA_RESTAURACION.md: comandos nuevos, prueba única y diferencias
+frente al funcionamiento continuo. Actualizados seguimiento y ampliación ADR-011;
+ambos documentos siguen excluidos de Git por la configuración preexistente.
+No se modifica README ni se realizan staging, commits, pushes o cambios de rama.
+
+Comprobación final del mismo cambio: las diez regresiones de test_provider_runtime
+se repitieron tras añadir modelo/prompt_version al resumen JSON del ciclo único y
+pasaron (3,85 s). Ruff/formato siguen correctos. El validador de cobertura resuelve
+los 17 archivos de backend/app. Compose normal/demo válidos; sin coincidencias de
+secretos locales en archivos nuevos/modificados no ignorados y git diff --check
+correcto. Flag false verificado también en el contenedor habitual. README intacto,
+rama develop sin staging. La imagen final se reconstruyó sin desplegar el backend.
+
+## 2026-11-23 — Intercalado determinista de modalidades al publicar
+
+### Objetivo
+Evitar que las candidatas agrupadas por el proveedor se publiquen como largas
+series homogéneas que reduzcan la variedad de los intentos secuenciales de diez.
+
+### Implementación y decisión
+Se añade interleave_modalities en app/generation.py, llamada únicamente desde el
+punto común BankRefiller.publish para prompts v4 o posteriores. Se ejecuta después
+de comprobar duplicados, cantidad exacta y cuotas del tema/nivel, antes de asignar
+las secuencias del lote nuevo, dentro de la misma transacción de publicación.
+
+Se emplean turnos ponderados suaves: por posición, cada modalidad acumula su cuota;
+se extrae la pregunta de la cola no vacía con mayor saldo y se resta el tamaño del
+lote de su saldo. Empates: afirmativa, negativa, interrogativa. Pesos = cantidades
+enteras ya validadas del lote, sin añadir porcentajes globales ni recalcular cuotas.
+Se conserva FIFO dentro de cada modalidad y se reordenan referencias a los mismos
+objetos, sin modificar texto, respuestas, distractores ni metadatos. Sin aleatoriedad,
+dependencias nuevas, migraciones ni cambios de prompt/ficha, frontend o reservas.
+
+Para 21/6/3 se repite tres veces A,A,N,A,A,I,A,A,N,A: cada bloque del lote de diez
+contiene 7/2/1 y no hay más de tres afirmativas consecutivas. Cantidades pequeñas,
+cuotas cero y otros repartos se mantienen exactos; no se garantiza 7/2/1 para
+cualquier cantidad o proporción. No se altera un tramo anterior del banco para
+mezclarlo con el lote nuevo. Los documentos publicados, los snapshots y Progreso
+no se escriben durante este reordenamiento. Lotes legados sin modalidad conservan
+su orden. La previsualización no publica y conserva el orden de candidatas del
+colector; la ordenación definitiva se aplica al publicar, también con refill_once.
+
+### Comprobaciones efectivamente ejecutadas
+- 15 pruebas unitarias nuevas: 21/6/3, bloques de diez, rachas máximas, tamaños
+  1/2/3/5/10/13/30/31/50, cuotas cero, otros temas/repartos, desempates, determinismo,
+  estabilidad FIFO, identidad/contenido sin mutaciones y rechazo de modalidad ausente.
+- Suite backend completa: 342 passed, una advertencia conocida de Starlette/TestClient,
+  79,55 s. Cobertura de líneas de backend/app: 1421/1481 = 95,95 %; XML generado.
+- Integración reforzada: proveedor agrupado, publicación 30 consecutivas con tres
+  bloques 7/2/1; documentos previos y snapshots idénticos, cursores independientes
+  intactos. Comparación íntegra de contenido y trazabilidad publicados para 5 y 30.
+- Ruff/formato correctos, construcción de imagen backend y git diff --check correctos.
+- MongoDB replica set tmpfs exclusivo trainer-interleaving-tests con bases aleatorias;
+  proveedores simulados. Sin llamadas reales ni cambios en el volumen de desarrollo.
+- BANK_REFILL_ENABLED=false comprobado en .env y en el contenedor habitual.
+
+### Seguimiento
+Guía operativa, seguimiento general y ampliación de la decisión técnica actualizados.
+No se crea otro ADR para esta función acotada. No hace falta activar otra vez v4:
+basta desplegar la imagen nueva cuando el autor decida. No se recrea aquí el backend
+habitual. Sin cambios de README ni operaciones Git de escritura; se conservan los
+cambios previos no confirmados de Anthropic y la demo. CI remoto no ejecutado.
+
+## 2026-11-24 — Ensayo aislado del disparador automático con Anthropic
+
+El ensayo real anterior con refill_once, comunicado por el autor (10→40 y treinta
+válidas), comprueba el worker/publicación, pero no el disparo HTTP: refill_once
+llama directamente a request/claim/process. Con BANK_REFILL_ENABLED=false, create_app
+no instala proveedor y after_reservation no crea tarea; el aviso de agotamiento
+recibido es el comportamiento previsto. No hace falta corregir ese mensaje.
+
+La ruta POST /tests confirma el snapshot/cursor y después llama after_reservation.
+El umbral es publicado_hasta - última secuencia reservada del alumno <=20. Un único
+subdocumento Bancos.reposicion se crea con update_one condicional; pendiente o en
+curso no se reemplaza por otro alumno. El worker reclama con token/lease, llama
+al proveedor fuera de la transacción y publica el lote exacto en otra transacción.
+El lease protege publicación única, no una facturación exactamente una vez tras
+caídas. La configuración normal tiene reintentos: no conviene habilitarla para
+un ensayo que pretende estar limitado a un único trabajo.
+
+### Preparación implementada (sin tocar producción)
+- compose.refill-trial.yml es un overlay EXCLUSIVO de compose.test.yml. Proyecto
+  trainer-refill-trial, MongoDB replica set tmpfs sin puertos ni volumen de desarrollo,
+  base trainer_refill_trial. CA local de .tools/ca-bundle.pem usada en build y ejecución;
+  TLS permanece activo. Clave Anthropic solo por interpolación del .env privado.
+- scripts/trial_automatic_refill.py se niega a ejecutar por defecto. Exige opción
+  --autorizar-anthropic y verifica base, hostname, usuario y replica set de pruebas;
+  rechaza una base con colecciones existentes y no borra ni reinicia sus datos.
+- El arnés usa las rutas reales con HTTPX ASGITransport y el lifespan real de FastAPI,
+  sin puertos HTTP, Vue ni Nginx. Crea contenido de ensayo (30 publicadas), activa v4
+  solo allí, registra dos alumnos ficticios y hace login/reserva mediante la API.
+- Detiene el worker durante preparación y las dos peticiones para observar la tarea
+  pendiente: ambos cursores llegan a10, quedan20, y el generacion_id es el mismo.
+  Después arranca BankRefiller.run real; no llama a request/claim/process manualmente
+  para crear el disparo. Comprueba publicación30→60, secuencias31–60, duplicados,
+  cuotas21/6/3 y conservación íntegra de cursores/snapshots/preguntas previas.
+- Un intento de worker, hasta tres rondas, timeout180s y lease210s. Detiene el worker
+  tras éxito/error; no hace más reservas después. La base usada bloquea una segunda
+  ejecución del ensayo. Una cancelación no anula una petición ya enviada al proveedor.
+
+### Evidencia efectivamente ejecutada
+62 pruebas pertinentes aprobadas (23,23 s), incluidas ocho nuevas del arnés y suites
+de umbral21/20, dos alumnos/workers, leases/concurrencia, intercalado y proveedor.
+Solo MockTransport/proveedores simulados y MongoDB aislado trainer-trigger-prep.
+Regresiones nuevas: éxito con30 y cursores10/10 intactos, HTTP503 con una llamada y
+cero publicadas, lote incompleto con tres rondas y cero publicación parcial,
+protección de entorno/límites, autorización y bloqueo de segunda ejecución.
+Las ocho nuevas se repitieron tras ajustar diagnóstico/resumen: aprobadas (2,55 s).
+Ruff/formato (42 archivos), sintaxis Compose y construcción de imagen del ensayo
+correctos. CLI ejecutada sin autorización: bloqueo confirmado antes de Settings,
+conexión o llamada LLM. No se recalcula cobertura ni se repite toda la suite backend,
+porque no se modifica app/ ni frontend. Advertencia conocida de Starlette/TestClient.
+
+Flag false comprobado en .env y contenedor habitual. Sin llamadas reales, escrituras
+en desarrollo, cambios de README ni operaciones Git de escritura. La reposición
+real del disparador queda PENDIENTE de autorización expresa y de revisar su informe.
+Procedimiento reproducible y limpieza en COPIA_RESTAURACION.md. Se conserva el estado
+previo no confirmado del repositorio; seguimiento actualizado.
+
+## 2026-11-24 — Correcciones autorizadas antes del PR: seguridad y métricas
+
+### Versiones y alcance
+- MongoDB 8.0.15 →8.0.38 en Compose habitual, test y demo. El ensayo automático
+  hereda test. Es la última revisión pública 8.0 en las notas oficiales consultadas;
+  8.0.39 (18 de noviembre) figura como Atlas Only. Imagen oficial confirmada en
+  Docker Registry. Se conservan replica set, inicialización, índices y volúmenes.
+- PyMongo 4.18.2 →4.18.3, parche de BSON Regex/CVE-2026-106435 sin migración de API.
+- pip25.0.1 →26.3 fijado antes de instalar requisitos en Dockerfile normal y de test.
+  TLS/CA continúan activos. No se añade pip como dependencia de aplicación.
+- Frontend: ESLint10.12.0 →10.15.0, @vue/test-utils2.5.1 →2.6.0 y Happy DOM20.14.6
+  →21.0.4. El cambio mayor de Happy DOM es necesario para los avisos identificados;
+  sus nuevas restricciones predeterminadas de carga CSS/iframe no afectan a la suite.
+- Tras esas actualizaciones quedaban cinco avisos moderados en la cadena de
+  js-beautify. Overrides limitados a esa cadena: glob14.0.6 y minimatch11.0.9 dentro
+  de editorconfig. No se fuerza todo el árbol ni se usa npm audit fix --force.
+  Es una excepción transitoria de dependencias dev: retirar al corregirse los rangos
+  upstream. Se verifica wrapper.html() con una prueba adicional; Vue/Vue Router y
+  el flujo funcional se conservan. package-lock actualizado; npm ci reproducible.
+
+### Conservación de métricas
+El colector crea una entrada de ronda después de reservar presupuesto y antes de
+llamar al proveedor. El worker recibe una referencia al progreso en memoria y puede
+resumirlo aunque una ronda posterior lance una excepción o agote el timeout.
+Se conservan recibidas conocidas, candidatas, rechazos, duplicados y excedentes.
+Cada ronda registra ID/stop_reason si están disponibles y consumo comunicado.
+No se persisten cuerpos, cabeceras ni mensajes arbitrarios de errores del proveedor.
+
+Tokens totales permanecen null si alguna ronda no informa consumo; los campos
+*_conocidos conservan el subtotal comunicado (null si no hay ninguno). Cero solo
+se utiliza si el proveedor lo comunica. preguntas_recibidas es la suma observada;
+preguntas_recibidas_completas distingue si se conoce el conteo de todas las rondas.
+Se añaden campos con valores por defecto para leer métricas anteriores sin migración.
+
+La trazabilidad/métricas acumulan reintentos del mismo generacion_id, con numeración
+de rondas durable; se conservan errores previos y límites existentes (hasta cinco
+rondas configurables, error agregado acotado a50). Las candidatas válidas representan
+el intento de generación actual; las rondas guardan los valores anteriores. No se
+persisten candidatas para recuperarlas tras caída ni se crean prompts de completado.
+El snapshot de trazabilidad se toma del colector que hizo la llamada. Publicación
+sigue exacta/transaccional, y no escribe Progreso o Tests. Preview adjunta métricas
+acumuladas al diagnóstico controlado del fallo. Ninguna llamada real realizada.
+
+### CI y TLS
+El workflow construye el contenedor de test y ejecuta ruff check y ruff format
+--check antes de pytest. Después usa --no-build; pytest se ejecuta una sola vez.
+Cobertura, artefactos y SonarCloud conservados; Actionlint correcto.
+Use-Phase3Environment conserva COMPOSE_FILE/COMPOSE_PATH_SEPARATOR compatibles del
+origen y del destino (prioridad al destino), incluida la CA. Comprueba paths locales
+existentes y base docker-compose.yml; bloquea stacks incompatibles o overlays ausentes
+antes de escribir. Prueba PowerShell usa únicamente entorno y certificado ficticios,
+conserva secretos de prueba y verifica bloqueo por volumen ausente. .env real intacto.
+
+### Evidencia ejecutada
+- Backend completo:357 passed, una advertencia Starlette/TestClient,75,69s. Frente a
+  auditoría350, siete regresiones nuevas:29 candidatas y fallo segunda ronda con/sin
+  consumo comunicado, variantes de contrato/duplicados/excedentes, reintento, timeout
+  y preview sin escritura. Cursor, snapshots y banco sin publicación parcial.
+- Cobertura de líneas backend/app:1497/1555=96,27 % (anterior95,95 %). XML válido,
+  17 archivos resueltos. No incluye scripts ni es cobertura de ramas.
+- Frontend:78 passed (antes77), líneas98,40 %, ramas93,42 %, sin descenso; ESLint,
+  Prettier, build y LCOV correctos. El archivo nuevo necesitó Prettier antes de la
+  ejecución final satisfactoria; no se relajó ninguna regla.
+- Ruff/formato43 archivos correctos, Actionlint y Compose habitual/réplica/demo/ensayo
+  válidos. Imágenes construidas en proyectos trainer-security-build/fixes, sin
+  reemplazar los contenedores/imágenes etiquetadas del proyecto habitual.
+- pip check correcto; pip-audit sin vulnerabilidades conocidas (antes PyMongo ypip).
+  npm audit completo y --omit=dev:0 avisos (antes8:7 moderados y1 alto).
+  Bandit sin hallazgos. Las instalaciones efímeras muestran el aviso normal de pip
+  sobre root; no se ha suprimido. Advertencia Starlette continúa pendiente.
+
+### Ensayo de actualización y restauración
+Con MongoDB8.0.15 en volumen EXCLUSIVO de proyecto trainer-security-upgrade-24b42a4a
+se crearon usuario ficticio, resultado completado, pendiente con borrador y progreso.
+Se hizo dump, se recreó ese mismo servicio con8.0.38 conservando el volumen y se
+restauró el archivo en otra base.31 documentos restaurados,0 errores. Documentos e
+índices idénticos antes del arranque; aplicación verificó login, perfil, resultado,
+borrador y entrega. Comprobador reutilizado sin relajar sus guardas. Primer arnés
+privado bloqueado por un prefijo de BD incorrecto; corregido solo el nombre de ensayo.
+Evidencia privada en .tools/security-upgrade-proof/24b42a4a3ec644a4b384ca8cdabf489c.
+El volumen temporal se retiró. No se leyó ni modificó contenido real para este ensayo.
+
+### Estado y límites
+Contenedor habitual consultado de solo lectura: sigue mongo:8.0.15, detenido. Su
+configuración mantiene BANK_REFILL_ENABLED=false, igual que .env. No se actualizó
+volumen, credencial ni contenedor de desarrollo. Procedimiento seguro manual con
+inventario, copia previa, mismo volumen y comparación antes/después en la guía.
+No ejecutar un up habitual antes del backup. No se modifica FCV, README, contratos
+legados, herramientas de recuperación, prompts o funcionalidad. Sin Git de escritura.
+CI/Sonar remoto y actualización real de desarrollo siguen pendientes del autor.
+
+Fuentes primarias:
+- https://www.mongodb.com/docs/v8.0/release-notes/8.0/
+- https://pymongo.readthedocs.io/en/4.18.3/changelog.html
+- https://pip.pypa.io/en/stable/news/
+- https://github.com/capricorn86/happy-dom/releases/tag/v21.0.4
+
+
+## 2026-12-04 — Correcciones de SonarCloud del PR 3 sin cambios funcionales
+
+### Objetivo y diagnóstico verificable
+Se consultó de solo lectura el listado público real de SonarCloud del PR 3
+(proyecto agusbhb_tfg-english-app): 85 incidencias, incluidas las 13 altas
+(siete S1192 y seis S3776). El Quality Gate remoto anterior falla por fiabilidad C;
+no se ejecuta ni se da por superado un análisis remoto nuevo en esta tarea.
+
+### Cambios implementados
+- S5850/S6019: se sustituye el delimitador de la sección «Ejemplos revisados»
+  por dos búsquedas de encabezados. El límite es el siguiente encabezado exacto
+  de nivel dos o el fin del documento; los niveles uno/tres y otros contenidos
+  internos permanecen dentro de la sección. No se convierte el cuantificador
+  no codicioso en codicioso. Se elimina la alternancia ambigua del delimitador.
+  No se modifica ningún texto de prompt ni ficha pedagógica.
+- S9073: separadas las 44 aserciones compuestas reportadas, más once del mismo
+  patrón observadas durante la revisión. Se conservan todas las condiciones.
+- S5778: la preparación se extrae de los 20 bloques reportados y de otros once
+  con llamadas anidadas del mismo patrón. Cada bloque conserva la operación que
+  debe fallar; no se eliminan escenarios ni se amplían las excepciones aceptadas.
+- S1192: constantes locales para el mensaje de contrato Anthropic, las cinco
+  rutas de campos de reposición y la etapa MongoDB $match. No existían constantes
+  equivalentes reutilizables; no se crea una abstracción de consultas adicional.
+- S3776: AnthropicProvider.generate separa transporte de lectura del envoltorio,
+  diagnóstico, JSON, validación de mensaje/contrato y métricas. El parser privado
+  conserva contexto cohesionado y captura el diagnóstico antes de rechazar una
+  respuesta truncada. El colector separa métricas de ronda, validación individual,
+  selección de candidatas y cuotas. La reposición separa agregación de métricas,
+  presupuesto durable de rondas y validación/intercalado dentro de la transacción.
+  create_app delega ciclo de vida y registro; ModalBankQuestion delega validadores
+  por modalidad. Sin cambio de endpoints, modelos persistidos o contratos públicos.
+- S3358/S1066/S9454/S1481: se eliminan dos ternarios anidados, se combina el control
+  de distribución, se usa extend en el seed y se descarta explícitamente el texto
+  de contexto no utilizado por el worker.
+- Web:S6819: output nativo en el aviso de reposición, conservando el párrafo de
+  presentación y verificándolo en la prueba existente de Vue.
+
+### Responsabilidades y garantías preservadas
+No hay llamadas al proveedor en transacciones. El lease, token de propiedad,
+relectura de duplicados, cantidad exacta, cuotas e intercalado se siguen comprobando
+al publicar en la misma transacción; no se modifica Progreso ni Tests. No hay
+publicación parcial. Se mantienen compatibilidad legada, autorización, snapshots,
+corrector y borradores. Los totales desconocidos continúan siendo null y los
+subtotales conocidos y errores de rondas fallidas se conservan. Se retiró también
+una copia redundante del mismo procesamiento de diagnóstico en el colector.
+
+### Evidencia local ejecutada
+- Suite backend final: 361 passed, sin omisiones, con MongoDB 8.0.38, replica set,
+  autenticación y almacenamiento tmpfs del proyecto exclusivo trainer-sonar-fixes.
+  Incluye reservas concurrentes, publicación atómica, cursores, fallos de rondas,
+  contratos y seguridad. Tiempo final 80,28 s. Antes: 357 pruebas.
+- Cuatro casos parametrizados nuevos: sección posterior, final del documento,
+  sección ausente y encabezados de otros niveles. Además, ensayo diferencial de
+  500 documentos sintéticos reproducibles contra la expresión original: iguales.
+- Cobertura backend/app: 1569/1627 líneas = 96,44 % (antes 1497/1555 = 96,27 %).
+  XML comprobado: 17 archivos resueltos. No es cobertura de ramas; la refactorización
+  cambia el denominador. Prompts alcanza 100 % de líneas con estos casos.
+- Frontend: 78 passed; líneas 98,40 %, ramas 93,42 %, igual que antes. Se refuerza
+  la aserción del aviso nativo output. ESLint, Prettier, build y rutas LCOV correctos.
+- Ruff check y ruff format --check: correctos, 43 archivos. git diff --check correcto.
+  Ninguna regla, exclusión, umbral o NOSONAR introducido.
+- Estimador local basado en el visitante de complejidad publicado por SonarSource:
+  reproduce exactamente los seis valores anteriores. Tras la extracción estima
+  collect_generation_batch 76→13, process 65→12, create_app 24→14, publish 17→8,
+  generate 47→0 y modality_structure 20→4. Ninguna función auxiliar de esos módulos
+  supera 15 en ese estimador. No equivale al análisis oficial de SonarCloud.
+
+### Límites y pendientes
+La comprobación inicial de una selección de pruebas sin MongoDB tuvo omisiones y
+no produjo cobertura por ejecutarse desde backend; se sustituyó por la suite final
+completa desde la raíz, sin omisiones y con XML válido. No se usa aquella ejecución
+parcial como evidencia de cobertura. Continúa la advertencia preexistente de
+Starlette/TestClient sobre httpx; no se cambia esa dependencia fuera del alcance.
+
+BANK_REFILL_ENABLED=false verificado en .env; no se arrancan servicios habituales,
+no se usan claves reales ni se alteran datos/volúmenes de desarrollo. Entorno de
+integración retirado al finalizar. Sin cambios en README, prompts/fichas, dependencias,
+CI o configuración de Sonar. Sin operaciones Git de escritura. Seguimiento y decisión
+técnica interna actualizados (permanecen excluidos por la configuración Git existente).
+Pendiente del autor: revisar diff, versionar manualmente y reejecutar el análisis
+remoto del PR para confirmar resolución de las 85 incidencias y el Quality Gate A.

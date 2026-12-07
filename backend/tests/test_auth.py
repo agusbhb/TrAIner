@@ -37,7 +37,8 @@ def test_registration_persistence_and_profile(api, registration):
     token_response = login(client, registration)
     assert token_response.status_code == 200
     token = token_response.json()
-    assert token["token_type"] == "bearer" and token["expires_in"] == 1800
+    assert token["token_type"] == "bearer"
+    assert token["expires_in"] == 1800
     claims = jwt.decode(
         token["access_token"], settings.jwt_secret.get_secret_value(), algorithms=["HS256"]
     )
@@ -217,13 +218,16 @@ def test_catalog_health_cors_and_openapi(api):
     assert catalog.status_code == 200
     assert catalog.json()[0]["nombre"] == "Inglés"
     assert catalog.json()[0]["niveles"][0]["temas"][0]["nombre"] == "Present Simple"
-    assert "solucion" not in catalog.text and "contenido_prompt" not in catalog.text
+    assert "solucion" not in catalog.text
+    assert "contenido_prompt" not in catalog.text
     assert set(database.list_collection_names()) == {
         "Usuarios",
         "Asignaturas",
         "Prompts",
         "BancoEjercicios",
+        "Bancos",
         "Tests",
+        "Progreso",
     }
     spec = client.get("/openapi.json").json()
     assert spec["components"]["securitySchemes"]["HTTPBearer"]["scheme"] == "bearer"
@@ -248,7 +252,8 @@ def test_health_unavailable_returns_503(api, monkeypatch):
 
     monkeypatch.setattr(type(client.app.state.database), "command", unavailable)
     response = client.get("/health")
-    assert response.status_code == 503 and response.json() == {"status": "unavailable"}
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
 
 
 def test_seed_repeated_preserves_ids_manual_changes_users_and_tests(api, registration):
@@ -257,19 +262,16 @@ def test_seed_repeated_preserves_ids_manual_changes_users_and_tests(api, registr
     database.Asignaturas.update_one({"codigo": "ingles"}, {"$set": {"nombre": "Inglés revisado"}})
     database.BancoEjercicios.update_one(
         {},
-        {
-            "$set": {
-                "ejemplos_resueltos.0.preguntas.0.enunciado": "I ___ (play) tennis every Sunday."
-            }
-        },
+        {"$set": {"enunciado": "I ___ (play) tennis every Sunday."}},
     )
     before = {name: list(database[name].find()) for name in database.list_collection_names()}
     client.portal.call(seed_database, client.app.state.database)
     client.portal.call(seed_database, client.app.state.database)
     after = {name: list(database[name].find()) for name in database.list_collection_names()}
     assert before == after
-    assert len(after["BancoEjercicios"][0]["ejemplos_resueltos"]) == 10
-    assert len(after["Prompts"]) == 2 and all(not p["activo"] for p in after["Prompts"])
+    assert len(after["BancoEjercicios"]) == 10
+    assert len(after["Prompts"]) == 5
+    assert [p["nombre"] for p in after["Prompts"] if p["activo"]] == ["generacion_banco"]
     assert after["Tests"] == []
 
 

@@ -12,8 +12,10 @@ from jwt import InvalidTokenError
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from app import practice
+from app.anthropic import AnthropicProvider
 from app.config import Settings
 from app.database import create_client, initialize_database
+from app.generation import GenerationProvider
 from app.models import (
     AcademicProfile,
     SubjectDocument,
@@ -21,6 +23,8 @@ from app.models import (
     validate_academic_reference,
     validate_catalog,
 )
+from app.replenishment import BankRefiller
+from app.reservations import BankExhausted
 from app.schemas import (
     AnswerInput,
     CreateTestRequest,
@@ -68,28 +72,72 @@ async def current_user(
     return public_user(user)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+async def register_user(database, payload: RegisterRequest):
+    """Validar perfil, proteger contraseña y persistir un usuario sin duplicar email."""
+    subject = await database.Asignaturas.find_one({"_id": payload.asignatura_id})
+    if subject is None:
+        raise HTTPException(status_code=422, detail="La selección académica no es válida")
+    try:
+        validate_academic_reference(SubjectDocument.model_validate(subject), payload.nivel_id)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="La selección académica no es válida") from None
+    now = datetime.now(UTC)
+    # BSON Date conserva milisegundos; registro y perfil devuelven la misma fecha.
+    now = now.replace(microsecond=(now.microsecond // 1000) * 1000)
+    user = UserDocument(
+        email=payload.email,
+        nombre=payload.nombre,
+        password_hash=await hash_password(payload.password),
+        perfil_academico=AcademicProfile(
+            asignatura_id=payload.asignatura_id, nivel_id=payload.nivel_id
+        ),
+        creado_en=now,
+        actualizado_en=now,
+    )
+    document = user.model_dump(by_alias=True)
+    try:
+        await database.Usuarios.insert_one(document)
+    except DuplicateKeyError:
+        raise HTTPException(status_code=409, detail="El email ya está registrado") from None
+    return public_user(document)
+
+
+@asynccontextmanager
+async def application_lifespan(app: FastAPI):
+    settings = app.state.settings
+    generation_provider = app.state.generation_provider
+    client = create_client(settings)
+    app.state.database = client[settings.mongodb_db]
+    refiller = None
+    try:
+        await client.admin.command("ping")
+        await initialize_database(app.state.database)
+        app.state.dummy_hash = await dummy_password_hash()
+        refiller = BankRefiller(app.state.database, settings, generation_provider)
+        app.state.refiller = refiller
+        refiller.start()
+        yield
+    except PyMongoError:
+        # No incluir el error original: puede contener datos de conexión.
+        raise RuntimeError(
+            "MongoDB no está disponible; revisa la configuración y el servicio"
+        ) from None
+    finally:
+        if refiller is not None:
+            await refiller.stop()
+        await client.close()
+
+
+def create_app(
+    settings: Settings | None = None, generation_provider: GenerationProvider | None = None
+) -> FastAPI:
     settings = settings or Settings()
+    if generation_provider is None and settings.bank_refill_enabled:
+        generation_provider = AnthropicProvider(settings)
 
-    @asynccontextmanager
-    async def lifespan(app: FastAPI):
-        client = create_client(settings)
-        app.state.database = client[settings.mongodb_db]
-        try:
-            await client.admin.command("ping")
-            await initialize_database(app.state.database)
-            app.state.dummy_hash = await dummy_password_hash()
-            yield
-        except PyMongoError:
-            # No incluir el error original: puede contener datos de conexión.
-            raise RuntimeError(
-                "MongoDB no está disponible; revisa la configuración y el servicio"
-            ) from None
-        finally:
-            await client.close()
-
-    app = FastAPI(title="TrAIner", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="TrAIner", version="0.1.0", lifespan=application_lifespan)
     app.state.settings = settings
+    app.state.generation_provider = generation_provider
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
@@ -130,35 +178,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/auth/register", response_model=UserResponse, status_code=201, tags=["Autenticación"]
     )
     async def register(payload: RegisterRequest, request: Request):
-        database = request.app.state.database
-        subject = await database.Asignaturas.find_one({"_id": payload.asignatura_id})
-        if subject is None:
-            raise HTTPException(status_code=422, detail="La selección académica no es válida")
-        try:
-            validate_academic_reference(SubjectDocument.model_validate(subject), payload.nivel_id)
-        except ValueError:
-            raise HTTPException(
-                status_code=422, detail="La selección académica no es válida"
-            ) from None
-        now = datetime.now(UTC)
-        # BSON Date conserva milisegundos; registro y perfil devuelven la misma fecha.
-        now = now.replace(microsecond=(now.microsecond // 1000) * 1000)
-        user = UserDocument(
-            email=payload.email,
-            nombre=payload.nombre,
-            password_hash=await hash_password(payload.password),
-            perfil_academico=AcademicProfile(
-                asignatura_id=payload.asignatura_id, nivel_id=payload.nivel_id
-            ),
-            creado_en=now,
-            actualizado_en=now,
-        )
-        document = user.model_dump(by_alias=True)
-        try:
-            await database.Usuarios.insert_one(document)
-        except DuplicateKeyError:
-            raise HTTPException(status_code=409, detail="El email ya está registrado") from None
-        return public_user(document)
+        return await register_user(request.app.state.database, payload)
 
     @app.post("/auth/login", response_model=TokenResponse, tags=["Autenticación"])
     async def login(payload: LoginRequest, request: Request):
@@ -180,9 +200,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def new_test(
         payload: CreateTestRequest, request: Request, user: UserResponse = Depends(current_user)
     ):
-        return practice.public_test(
-            await practice.create_test(request.app.state.database, user, payload.tema_id)
-        )
+        try:
+            test = await practice.create_test(request.app.state.database, user, payload.tema_id)
+        except BankExhausted as error:
+            code, message = await request.app.state.refiller.exhausted_status(
+                error.bank_id, error.cursor
+            )
+            return JSONResponse(status_code=409, content={"detail": message, "codigo": code})
+        await request.app.state.refiller.after_reservation(test)
+        return practice.public_test(test)
 
     @app.get("/tests/pendiente", response_model=PublicTest | None, tags=["Práctica"])
     async def get_pending(

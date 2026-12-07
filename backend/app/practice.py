@@ -3,16 +3,15 @@
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
-from pymongo.errors import DuplicateKeyError
 
 from app.models import (
     BlankQuestion,
-    ExerciseBankDocument,
     StudentAnswer,
     SubjectDocument,
     TestDocument,
     validate_academic_reference,
 )
+from app.reservations import reserve_test
 from app.schemas import PublicTest
 
 
@@ -82,11 +81,13 @@ async def validate_topic(database, user, topic_id):
     try:
         if subject is None:
             raise ValueError("Asignatura inexistente")
-        validate_academic_reference(
-            SubjectDocument.model_validate(subject), profile.nivel_id, topic_id
-        )
+        catalog = SubjectDocument.model_validate(subject)
+        validate_academic_reference(catalog, profile.nivel_id, topic_id)
     except ValueError:
         raise HTTPException(422, "El tema no pertenece a tu curso") from None
+    for level in catalog.niveles:
+        if level.nivel_id == profile.nivel_id:
+            return next(topic for topic in level.temas if topic.tema_id == topic_id)
 
 
 async def pending_test(database, user, topic_id):
@@ -100,54 +101,8 @@ async def pending_test(database, user, topic_id):
 async def create_test(database, user, topic_id):
     if await pending_test(database, user, topic_id):
         raise HTTPException(409, "Ya tienes un test pendiente para este tema")
-    profile = user.perfil_academico
-    document = await database.BancoEjercicios.find_one(
-        {"asignatura_id": profile.asignatura_id, "nivel_id": profile.nivel_id, "tema_id": topic_id}
-    )
-    if document is None:
-        raise HTTPException(404, "No hay ejercicios disponibles para este tema")
-    bank = ExerciseBankDocument.model_validate(document)
-    questions, origins = [], []
-    objective = None
-    for example in bank.ejemplos_resueltos:
-        if not example.uso_practica or example.presentacion != "frases_independientes":
-            continue
-        for question in example.preguntas:
-            if not isinstance(question, BlankQuestion) or len(questions) == 10:
-                continue
-            if objective is None:
-                objective = example.objetivo
-            if example.objetivo != objective:
-                continue
-            identifier = f"q{len(questions) + 1}"
-            questions.append(question.model_copy(update={"pregunta_id": identifier}, deep=True))
-            origins.append(
-                {
-                    "pregunta_id": identifier,
-                    "banco_id": bank.id,
-                    "ejemplo_id": example.ejemplo_id,
-                    "pregunta_original_id": question.pregunta_id,
-                }
-            )
-    if not questions:
-        raise HTTPException(404, "No hay ejercicios disponibles para este tema")
-    test = TestDocument(
-        usuario_id=user.id,
-        asignatura_id=profile.asignatura_id,
-        nivel_id=profile.nivel_id,
-        tema_id=topic_id,
-        objetivo=objective,
-        presentacion="frases_independientes",
-        origen="banco",
-        origenes_preguntas=origins,
-        preguntas_generadas=questions,
-        fechas={"generacion": datetime.now(UTC)},
-    )
-    try:
-        await database.Tests.insert_one(test.model_dump(by_alias=True))
-    except DuplicateKeyError:
-        raise HTTPException(409, "Ya tienes un test pendiente para este tema") from None
-    return test
+    topic = await validate_topic(database, user, topic_id)
+    return await reserve_test(database, user, topic)
 
 
 async def discard_test(database, user_id, test_id):
