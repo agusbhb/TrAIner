@@ -3024,3 +3024,39 @@ CI o configuración de Sonar. Sin operaciones Git de escritura. Seguimiento y de
 técnica interna actualizados (permanecen excluidos por la configuración Git existente).
 Pendiente del autor: revisar diff, versionar manualmente y reejecutar el análisis
 remoto del PR para confirmar resolución de las 85 incidencias y el Quality Gate A.
+
+
+## 2026-12-08 — Registro de cierre de generación/reposición y decisión de feedback
+
+### Objetivo y procedencia de la evidencia
+Reflejar el cierre del incremento comunicado por el autor y corregir los resúmenes vigentes. Esta fecha es la del registro documental; no se atribuyen fechas no proporcionadas al merge ni a las ejecuciones remotas. Se conserva el historial, incluidos los pendientes que eran correctos cuando se escribieron.
+
+### Cierre e integración
+- PR nº 3 fusionado correctamente de develop a main: https://github.com/agusbhb/TrAIner/pull/3.
+- Commit de integración 01f2784. Comprobación local de solo lectura: main, develop y sus referencias origin/main/origin/develop coinciden; árbol limpio antes de editar documentación.
+- GitHub Actions superado en main y develop, según confirmación del autor.
+- Quality Gate SonarCloud main aprobado, según confirmación del autor: 96,41 % de cobertura de código nuevo, 0 % de duplicación y 0 Security Hotspots. La vinculación con el repositorio renombrado está confirmada por el autor; no se realiza un nuevo análisis o consulta remota en esta tarea.
+- Repositorio público renombrado de tfg-english-app a TrAIner; origin comprobado como https://github.com/agusbhb/TrAIner.git. Se actualizan exclusivamente las tres referencias de nombre del README autorizadas expresamente: URL de clonación, cd posterior y raíz ilustrativa del árbol. La carpeta local no se renombra.
+- Se conservan identificadores de Docker, MongoDB y SonarCloud; la clave agusbhb_tfg-english-app sigue siendo deliberadamente válida.
+
+### Validaciones reales ya realizadas
+El autor confirma generación de preguntas y reposición automática con Anthropic directo, banco compartido, cursores individuales, intercalado de modalidades y publicación atómica. Las comunicaciones previas incluyen previsualización correcta de cinco preguntas y de un lote de treinta con prompt v4, distribución 21/6/3, ausencia de duplicados y recuperación de una pregunta inválida mediante una segunda ronda; también reposición real de 10 a 40 preguntas mediante refill_once y validación posterior del disparador automático.
+
+Las pruebas aisladas de concurrencia, recuperación, rollback, agotamiento, validación y fallos están registradas en las entradas anteriores. No se atribuyen al proveedor real todos los escenarios adversariales simulados ni se afirma facturación exactamente una vez. No se inventan tiempos, importes, tokens adicionales o identificadores de ejecuciones no aportados.
+
+La última regresión local registrada permanece en 361 pruebas backend aprobadas, cobertura de líneas backend 96,44 %, y 78 frontend aprobadas, cobertura de líneas 98,40 %. Esos resultados no se vuelven a ejecutar. El 96,41 % de SonarCloud corresponde a código nuevo y no sustituye la cobertura local de todo el backend.
+
+### Documentación vigente y alcance cerrado
+SEGUIMIENTO_CONTROL_TFG actualiza fases, entregables, decisiones, riesgos y próximos pasos. DECISIONES_TECNICAS actualiza resumen y registro de ADR, señalando como históricos el diagnóstico inicial y los bloques previos de OpenRouter/BYOK. Anthropic directo es el proveedor operativo vigente; selección inicial y primera llamada real ya no figuran como trabajos pendientes en los resúmenes actuales.
+
+El cierre cubre generación y reposición automática; no declara completados tests mixtos, preparados, histórico completo de costes ni evaluación pedagógica/comparación experimental sistemática. No se afirma una nueva actualización del contenedor o volumen habitual de MongoDB, ni se inspeccionan sus datos o versión instalada en esta tarea.
+
+### Decisión aprobada para el siguiente incremento
+Se registra ADR-012 (aceptada, no implementada) y D-15: worker especializado en feedback, inicialmente ejecutado como segunda tarea asíncrona dentro del backend, reutilizando infraestructura común cuando resulte conveniente.
+
+La corrección y la calificación seguirán siendo deterministas. El LLM se utilizará exclusivamente para proporcionar feedback pedagógico sobre respuestas incorrectas; no decidirá ni sobrescribirá nota, aciertos, soluciones o respuestas definitivas. El resto de las decisiones del feedback permanece pendiente de diseño. Esta actualización no autoriza ni implementa el incremento.
+
+### Comprobaciones y límites de esta tarea
+Solo lectura de código/configuración y operaciones Git de consulta, más edición de los cuatro documentos autorizados. Se comprueba el diff y que los cambios versionados son únicamente documentales; los dos documentos internos continúan excluidos por la configuración existente. No se modifica .gitignore ni otra configuración.
+
+BANK_REFILL_ENABLED=false verificado y conservado. Sin llamadas a Anthropic, arranque de contenedores, instalación de dependencias, cambios funcionales, datos, credenciales u operaciones Git de escritura. No se ejecutan suites por tratarse de una actualización documental. No se revelan secretos.
