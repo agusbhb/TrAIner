@@ -4,7 +4,7 @@ from typing import Annotated
 
 from pydantic import BeforeValidator, EmailStr, Field
 
-from app.models import MCER, AcademicProfile, DraftAnswer, Level, Model, MongoId, UTCDate
+from app.models import MCER, AcademicProfile, DraftAnswer, Model, MongoId, UTCDate
 
 
 def normalize_email(value: object) -> object:
@@ -38,11 +38,24 @@ class UserResponse(Model):
     actualizado_en: UTCDate
 
 
+class PublicTopic(Model):
+    tema_id: MongoId
+    nombre: str
+    descripcion: str | None = None
+    nivel_mcer_objetivo: MCER | None = None
+
+
+class PublicLevel(Model):
+    nivel_id: MongoId
+    nombre_curso: str
+    temas: list[PublicTopic] = Field(default_factory=list)
+
+
 class SubjectResponse(Model):
     id: MongoId
     codigo: str
     nombre: str
-    niveles: list[Level]
+    niveles: list[PublicLevel]
 
 
 class TokenResponse(Model):

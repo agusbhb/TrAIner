@@ -3060,3 +3060,42 @@ La corrección y la calificación seguirán siendo deterministas. El LLM se util
 Solo lectura de código/configuración y operaciones Git de consulta, más edición de los cuatro documentos autorizados. Se comprueba el diff y que los cambios versionados son únicamente documentales; los dos documentos internos continúan excluidos por la configuración existente. No se modifica .gitignore ni otra configuración.
 
 BANK_REFILL_ENABLED=false verificado y conservado. Sin llamadas a Anthropic, arranque de contenedores, instalación de dependencias, cambios funcionales, datos, credenciales u operaciones Git de escritura. No se ejecutan suites por tratarse de una actualización documental. No se revelan secretos.
+
+
+## 2026-12-09 — Feedback pedagógico F1: infraestructura común y persistencia
+
+### Objetivo y secuencia
+Implementar únicamente infraestructura común de Anthropic, catálogo de etiquetas y contratos privados, conservando el motor de práctica. Se revisaron AGENTS.md, ADR-012, seguimiento y devlog. Antes de tocar los modelos se ejecutaron148 regresiones de Anthropic, generación por rondas, intercalado, métricas, proveedor y reposición: todas aprobadas en MongoDB aislado. No se implementa todavía el worker de feedback, su prompt operativo o la interfaz.
+
+### Infraestructura y compatibilidad
+anthropic_client.py reúne HTTPX asíncrono, autenticación, TLS, errores controlados, JSON Schema, sobre Messages y lectura de métricas. Recibe límites explícitos; no importa preguntas, bancos, contratos de generación ni Settings de reposición. llm_contracts.py define los metadatos neutrales; GenerationResponse los reutiliza. anthropic.py conserva el adaptador y validadores de generación, diagnóstico, captura optativa redactada y exportaciones usadas por CLI/pruebas. No se añade SDK, dependencia, fallback o reintento HTTP oculto.
+
+### Modelo documental y catálogo
+Se añade EtiquetasError a las siete colecciones: _id, codigo, nombre, ambito general/especifico, descripcion de clasificación, feedback_teorico nullable y activo. Índice codigo ascendente único, además de _id; sin ejemplos, versionado o borrado automático. Validación de código, texto, longitud y boolean estricto.
+
+El seed_data/etiquetas_error.json prepara 4 generales y 6 específicas Present Simple A1, con criterio y teoría breve en castellano. No incluye categoría residual. Los cursos y temas de Asignaturas admiten etiquetas_error_ids sin duplicados; el seed asocia específicas al tema A1, sin equiparar curso académico y MCER. Las generales se recuperan automáticamente. error_labels.py valida existencia/ámbito, conserva referencias inactivas y selecciona la unión de etiquetas activas. No se exponen referencias internas nuevas en el catálogo público.
+
+StudentAnswer añade etiqueta_error_id nullable, conserva feedback nullable acotado y prohíbe feedback/etiqueta en correctas, explicación sin etiqueta y explicación LLM de vacías. feedback_proceso es independiente del estado completado del test, con estados pendiente/en_curso/completado/error/no_necesario, identidad, intentos, fechas, token/lease/reintento/error y métricas internas. Se reutilizan prompt_evaluacion_id/version y modelo_evaluacion de Tests; no se altera la nota ni el snapshot.
+
+Se comprobó que feedback_ia y etiquetas_error globales no tenían consumidores funcionales y se retiraron del contrato. Un validador de lectura admite únicamente los antiguos valores null/[] sin mutar el input ni la BD. Contenido antiguo no vacío exige migración explícita: no se pierde silenciosamente. No se elimina ni reinicializa ningún documento habitual.
+
+La asignación de respuesta_vacia se realiza después de grade mediante not respuesta_dada.strip(), consultando la etiqueta general activa y conservando el texto original. grade permanece idéntico. Si no está poblada o activa la etiqueta, se preserva la corrección con referencia null, sin llamar al LLM. No se encolan tareas de feedback en esta fase.
+
+### Decisiones aprobadas y alcance posterior
+ADR-012 registra worker especializado como segunda tarea asíncrona, sistema híbrido personalizado/teoría, castellano breve y directo, una etiqueta máxima, generales/específicas activas dinámicas en prompt, códigos hacia el LLM y ObjectId persistido, exclusión de correctas/vacías, null para no clasificables y ausencia de feedback general o historial detallado público. También estadísticas deterministas por tema/nivel, polling cada 3 s hasta 7 consultas/21 s sin cancelar worker, reutilización de tareas durables y configuración independiente. Estos mecanismos futuros no se presentan como implementados.
+
+### Pruebas y resultados reales
+- Primera barrera: 148 regresiones aprobadas antes de cambiar datos/modelos.
+- Regresión completa final: 409 passed, sin omisiones, 84,65 s; 361 existentes y 48 nuevas. Pruebas nuevas: 34 de contratos, 13 de catálogo/persistencia y 1 de transporte neutral con JSON no educativo. No se eliminan escenarios existentes.
+- Cobertura de líneas backend/app: 1733/1792 = 96,71 %, frente al 96,44 % anterior. XML válido, 20 módulos. No equivale a cobertura de ramas ni a código nuevo de Sonar.
+- Frontend: 78 passed, 98,40 % de líneas y 93,42 % de ramas. ESLint y build aprobados. LCOV con 11 archivos resueltos.
+- Prettier: el primer check sobre copia de los archivos Windows falla en 23 archivos por CRLF preexistentes. git ls-files --eol confirma índice LF/checkout CRLF. Check posterior aprobado sobre copia efímera normalizada aLF; frontend y configuración original permanecen intactos. No se oculta el resultado inicial.
+- Ruff check y ruff format --check: 49 archivos correctos. Validación de JSON/índices, selección por tema/curso, desactivación histórica, seed repetido y bloqueo de migración destructiva aprobados. Corrector y código del worker de reposición sin cambios funcionales.
+- Se mantiene la advertencia preexistente Starlette/TestClient sobre HTTPX. No se repiten ni dan por validados CI/Sonar remotos.
+
+### Entorno, riesgos y siguientes pasos
+Se arrancó únicamente el proyecto trainer-feedback-phase1 con MongoDB 8.0.38, réplica autenticada y tmpfs; fixtures con bases aleatorias y limpieza. Pruebas con MockTransport y proveedores simulados, ninguna llamada real. No se arrancó el stack habitual ni se cambió su volumen, credenciales o BANK_REFILL_ENABLED=false. No hay cambios en README, dependencias, Compose, .gitignore o reglas de calidad. Sin operaciones Git de escritura.
+
+El seed conserva Asignaturas existente mediante $setOnInsert: no injerta referencias sobre un catálogo editado. Antes de adoptar en desarrollo habrá que aprobar incorporación de asociaciones o base nueva, sin ejecutar ahora una migración. Un catálogo con códigos existentes e IDs específicos incompatibles se rechaza para preservar referencias. Los documentos antiguos con contenido en campos retirados requieren tratamiento explícito. Al no versionar etiquetas, futuras ediciones de teoría afectan su lectura posterior por referencia; las etiquetas desactivadas se conservan.
+
+Pendiente siguiente fase: contratos operativos/prompt versionado y worker, manejo de códigos/IDs y política de ejecución; después interfaz/polling y estadísticas. Evaluación pedagógica del catálogo y explicaciones pendiente de revisión humana. Esta primera fase no autoriza avanzar automáticamente.

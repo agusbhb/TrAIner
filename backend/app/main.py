@@ -172,7 +172,21 @@ def create_app(
         documents = await request.app.state.database.Asignaturas.find().sort("codigo", 1).to_list()
         catalog = [SubjectDocument.model_validate(document) for document in documents]
         validate_catalog(catalog)
-        return [SubjectResponse.model_validate(subject.model_dump()) for subject in catalog]
+        return [
+            SubjectResponse.model_validate(
+                subject.model_dump(
+                    exclude={
+                        "niveles": {
+                            "__all__": {
+                                "etiquetas_error_ids": True,
+                                "temas": {"__all__": {"etiquetas_error_ids"}},
+                            }
+                        }
+                    }
+                )
+            )
+            for subject in catalog
+        ]
 
     @app.post(
         "/auth/register", response_model=UserResponse, status_code=201, tags=["Autenticación"]

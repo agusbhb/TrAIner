@@ -228,6 +228,7 @@ def test_catalog_health_cors_and_openapi(api):
         "Bancos",
         "Tests",
         "Progreso",
+        "EtiquetasError",
     }
     spec = client.get("/openapi.json").json()
     assert spec["components"]["securitySchemes"]["HTTPBearer"]["scheme"] == "bearer"

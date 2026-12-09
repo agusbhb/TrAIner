@@ -13,9 +13,12 @@ from pydantic import (
     EmailStr,
     Field,
     PlainSerializer,
+    StrictBool,
     WithJsonSchema,
     model_validator,
 )
+
+from app.llm_contracts import LLMMetrics
 
 
 def object_id(value: object) -> ObjectId:
@@ -77,7 +80,38 @@ class UserDocument(Document):
     actualizado_en: UTCDate
 
 
+LabelCode = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
+LabelReferences = Annotated[list[MongoId], Field(max_length=100)]
+
+
+def unique_label_references(values):
+    if len(values) != len(set(values)):
+        raise ValueError("Las referencias de etiquetas no pueden repetirse")
+    return values
+
+
+LabelReferences = Annotated[LabelReferences, AfterValidator(unique_label_references)]
+
+
+class ErrorLabelDocument(Document):
+    codigo: LabelCode
+    nombre: str = Field(min_length=1, max_length=100)
+    ambito: Literal["general", "especifico"]
+    descripcion: str = Field(min_length=1, max_length=1500)
+    feedback_teorico: str | None = Field(default=None, min_length=1, max_length=500)
+    activo: StrictBool = True
+
+    @model_validator(mode="after")
+    def meaningful_label(self) -> Self:
+        if any(not value.strip() for value in (self.nombre, self.descripcion)):
+            raise ValueError("El nombre y criterio de la etiqueta no pueden estar vacíos")
+        if self.feedback_teorico is not None and not self.feedback_teorico.strip():
+            raise ValueError("La teoría debe contener texto o ser null")
+        return self
+
+
 class Topic(Model):
+    etiquetas_error_ids: LabelReferences = Field(default_factory=list)
     tema_id: MongoId
     nombre: NonEmpty
     descripcion: str | None = None
@@ -85,6 +119,7 @@ class Topic(Model):
 
 
 class Level(Model):
+    etiquetas_error_ids: LabelReferences = Field(default_factory=list)
     nivel_id: MongoId
     nombre_curso: NonEmpty
     temas: list[Topic] = Field(default_factory=list, max_length=100)
@@ -257,7 +292,19 @@ class StudentAnswer(Model):
     pregunta_id: LocalId
     respuesta_dada: str = Field(max_length=10000)
     es_correcta: bool
-    feedback: str | None = None
+    feedback: str | None = Field(default=None, min_length=1, max_length=1000)
+    etiqueta_error_id: MongoId | None = None
+
+    @model_validator(mode="after")
+    def feedback_only_for_errors(self) -> Self:
+        if self.es_correcta and (self.feedback is not None or self.etiqueta_error_id is not None):
+            raise ValueError("Las respuestas correctas no tienen feedback ni etiqueta de error")
+        if self.feedback is not None:
+            if not self.feedback.strip() or self.etiqueta_error_id is None:
+                raise ValueError("El feedback personalizado requiere texto y una etiqueta")
+            if not self.respuesta_dada.strip():
+                raise ValueError("Las respuestas vacías no reciben feedback personalizado del LLM")
+        return self
 
 
 class Statistics(Model):
@@ -279,6 +326,49 @@ class TestDates(Model):
 class AIModel(Model):
     proveedor: NonEmpty
     modelo: NonEmpty
+
+
+class FeedbackCallMetrics(LLMMetrics):
+    intento: int = Field(ge=1, strict=True)
+    stop_reason: str | None = Field(default=None, max_length=200)
+    error_codigo: LabelCode | None = None
+
+
+class FeedbackMetrics(LLMMetrics):
+    latencia_ms: int = Field(ge=0, strict=True)
+    tokens_entrada_conocidos: int | None = Field(default=None, ge=0, strict=True)
+    tokens_salida_conocidos: int | None = Field(default=None, ge=0, strict=True)
+    llamadas: list[FeedbackCallMetrics] = Field(default_factory=list, max_length=50)
+
+
+class FeedbackProcess(Model):
+    feedback_id: MongoId = Field(default_factory=ObjectId)
+    estado: Literal["pendiente", "en_curso", "completado", "error", "no_necesario"] = "pendiente"
+    intentos: int = Field(default=0, ge=0, strict=True)
+    creado_en: UTCDate
+    iniciado_en: UTCDate | None = None
+    finalizado_en: UTCDate | None = None
+    token: MongoId | None = None
+    lease_hasta: UTCDate | None = None
+    reintento_en: UTCDate | None = None
+    error_codigo: LabelCode | None = None
+    metricas: FeedbackMetrics | None = None
+
+    @model_validator(mode="after")
+    def coherent_process(self) -> Self:
+        if self.estado == "en_curso":
+            if self.token is None or self.lease_hasta is None or self.intentos == 0:
+                raise ValueError("Feedback en curso requiere intento, token y lease")
+        elif self.token is not None or self.lease_hasta is not None:
+            raise ValueError("Solo el feedback en curso conserva token y lease")
+        if self.reintento_en is not None and self.estado != "error":
+            raise ValueError("Solo el feedback en error admite reintento")
+        if self.estado in ("completado", "no_necesario") and self.finalizado_en is None:
+            raise ValueError("El feedback terminado requiere fecha final")
+        for date in (self.iniciado_en, self.finalizado_en, self.lease_hasta, self.reintento_en):
+            if date is not None and date < self.creado_en:
+                raise ValueError("Las fechas del feedback no pueden preceder a su creación")
+        return self
 
 
 class QuestionOrigin(Model):
@@ -319,11 +409,22 @@ class TestDocument(Document):
     preguntas_generadas: list[Question] = Field(min_length=1, max_length=50)
     respuestas_alumno: list[StudentAnswer] = Field(default_factory=list, max_length=50)
     respuestas_borrador: list[DraftAnswer] = Field(default_factory=list, max_length=50)
-    feedback_ia: str | None = None
-    etiquetas_error: list[str] = Field(default_factory=list)
+    feedback_proceso: FeedbackProcess | None = None
     estadisticas: Statistics | None = None
     estado: Literal["pendiente", "en_evaluacion", "completado", "error"] = "pendiente"
     fechas: TestDates
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_empty_legacy_feedback_fields(cls, data):
+        # Compatibilidad de lectura, sin migrar ni vaciar MongoDB automáticamente.
+        if isinstance(data, dict):
+            data = dict(data)
+            if "feedback_ia" in data and data.pop("feedback_ia") is not None:
+                raise ValueError("Feedback general antiguo con contenido: requiere migración")
+            if "etiquetas_error" in data and data.pop("etiquetas_error") != []:
+                raise ValueError("Etiquetas globales antiguas con contenido: requiere migración")
+        return data
 
     @model_validator(mode="after")
     def coherent_test(self) -> Self:
@@ -355,4 +456,25 @@ class TestDocument(Document):
             raise ValueError("Un test sin completar no tiene estadísticas ni fecha de resolución")
         if self.fechas.resolucion and self.fechas.resolucion < self.fechas.generacion:
             raise ValueError("La resolución no puede ser anterior a la generación")
+        return self
+
+    @model_validator(mode="after")
+    def validate_feedback_process(self) -> Self:
+        process = self.feedback_proceso
+        if process is None:
+            return self
+        if self.estado != "completado":
+            raise ValueError("El proceso de feedback requiere un test corregido y completado")
+        eligible = any(
+            not a.es_correcta and a.respuesta_dada.strip() for a in self.respuestas_alumno
+        )
+        if process.estado == "no_necesario":
+            if eligible:
+                raise ValueError("Hay errores no vacíos que requieren procesar feedback")
+        elif not eligible:
+            raise ValueError("El feedback del LLM excluye respuestas correctas y vacías")
+        if process.estado == "completado" and (
+            self.prompt_evaluacion_id is None or self.modelo_evaluacion is None
+        ):
+            raise ValueError("Feedback completado requiere trazabilidad de prompt y modelo")
         return self

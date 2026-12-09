@@ -12,6 +12,7 @@ from app.bank_contracts import BankMetadataDocument, BankQuestionDocument, Conte
 from app.config import Settings
 from app.content import load_educational_sheet
 from app.database import create_client, initialize_database
+from app.error_labels import initial_error_labels, validate_label_references
 from app.models import (
     PromptDocument,
     SubjectDocument,
@@ -87,6 +88,11 @@ def initial_documents() -> tuple[
                 "temas": [
                     {
                         "tema_id": TOPIC_ID,
+                        "etiquetas_error_ids": [
+                            label.id
+                            for label in initial_error_labels()
+                            if label.ambito == "especifico"
+                        ],
                         "nombre": "Present Simple",
                         "nivel_mcer_objetivo": "A1",
                         "descripcion": "Forma afirmativa del presente simple: hábitos y rutinas.",
@@ -168,6 +174,11 @@ async def seed_database(database: AsyncDatabase) -> None:
         raise ValueError("El banco existente usa otro ID; revisa su configuración explícitamente")
     # Toda la validación anterior sucede antes de insertar datos.
     await initialize_database(database)
+    for label in initial_error_labels():
+        await database.EtiquetasError.update_one(
+            {"codigo": label.codigo}, {"$setOnInsert": label.model_dump(by_alias=True)}, upsert=True
+        )
+    await validate_label_references(database, subject)
     await database.Asignaturas.update_one(
         {"codigo": subject.codigo}, {"$setOnInsert": subject.model_dump(by_alias=True)}, upsert=True
     )

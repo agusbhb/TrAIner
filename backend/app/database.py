@@ -15,6 +15,7 @@ COLLECTIONS = (
     "BancoEjercicios",
     "Tests",
     "Progreso",
+    "EtiquetasError",
 )
 
 
@@ -44,6 +45,7 @@ async def initialize_database(database: AsyncDatabase) -> None:
                 await database.create_collection(name)
             except CollectionInvalid:
                 pass  # Otro arranque concurrente puede crearla primero.
+    await database.EtiquetasError.create_index("codigo", unique=True, name="codigo_unique")
     await database.Usuarios.create_index("email", unique=True, name="email_unique")
     await database.Asignaturas.create_index("codigo", unique=True, name="codigo_unique")
     await database.Prompts.create_index(

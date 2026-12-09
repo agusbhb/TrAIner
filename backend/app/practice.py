@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from fastapi import HTTPException
 
+from app.error_labels import label_empty_answers
 from app.models import (
     BlankQuestion,
     StudentAnswer,
@@ -173,6 +174,7 @@ async def submit_test(database, user_id, test_id, answers):
         graded = grade(test.preguntas_generadas, answers)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
+    await label_empty_answers(database, graded)
     document = test.model_dump(by_alias=True)
     document.pop("respuestas_borrador", None)
     document.update(
