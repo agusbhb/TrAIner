@@ -93,6 +93,11 @@ beforeEach(async () => {
   vi.spyOn(api, 'pendingTest').mockResolvedValue(null)
   vi.spyOn(api, 'discardTest').mockResolvedValue({ descartado: true })
   vi.spyOn(api, 'test').mockResolvedValue(pending)
+  vi.spyOn(api, 'feedback').mockResolvedValue({
+    test_id: 'attempt',
+    estado: 'no_necesario',
+    resultados: [],
+  })
   vi.spyOn(api, 'submitTest').mockResolvedValue(completed)
   vi.spyOn(api, 'saveDraft').mockImplementation(async (_id, body) => body)
   await auth.login({})

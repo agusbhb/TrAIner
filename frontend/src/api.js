@@ -38,7 +38,7 @@ export function createApiClient(
   fetchImpl = globalThis.fetch,
   baseUrl = '/api',
 ) {
-  async function request(path, { method = 'GET', body, token } = {}) {
+  async function request(path, { method = 'GET', body, token, signal } = {}) {
     let response
     try {
       response = await fetchImpl(`${baseUrl}${path}`, {
@@ -49,7 +49,7 @@ export function createApiClient(
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
         credentials: 'omit',
-        signal: AbortSignal.timeout(15000),
+        signal: signal ?? AbortSignal.timeout(15000),
       })
     } catch {
       throw new ApiError(
@@ -87,6 +87,8 @@ export function createApiClient(
     discardTest: (id, token) =>
       request(`/tests/${encodeURIComponent(id)}`, { method: 'DELETE', token }),
     test: (id, token) => request(`/tests/${encodeURIComponent(id)}`, { token }),
+    feedback: (id, token, signal) =>
+      request(`/tests/${encodeURIComponent(id)}/feedback`, { token, signal }),
     saveDraft: (id, body, token) =>
       request(`/tests/${encodeURIComponent(id)}/borrador`, {
         method: 'PATCH',

@@ -3173,3 +3173,32 @@ Para la memoria: separación entre corrección académica síncrona y explicaci�
 - Ruff check y ruff format --check correctos en **59 archivos**; Compose habitual/test válidos y git diff --check correcto. Configuración efectiva habitual: BANK_REFILL_ENABLED=false y FEEDBACK_ENABLED=false. Sin cambios de dependencias, README, CI, reglas de calidad o configuración Git.
 - Integraciones reales con MongoDB 8.0.38 aislado, replica set autenticado/tmpfs del proyecto trainer-feedback-phase3; cada fixture usa una base aleatoria eliminada al terminar. Proveedores simulados y adaptador Anthropic con MockTransport, ninguna llamada real. Reclamación/autorizar concurrentes, entrega simultánea, fallo de escritura al entregar, leases/reinicios y fencing, máximos durables, temporales/permanentes/contratos, resultados nulos, publicación íntegra, lectura privada, teoría histórica, coexistencia de workers y parada con llamada suspendida comprobados.
 - Se mantiene una advertencia preexistente Starlette/TestClient relativa a HTTPX. No se repiten ni dan por validados CI/SonarCloud remotos o calidad pedagógica real. El entorno de pruebas se retira al cerrar; no se toca el volumen habitual.
+
+
+## 2026-12-10 — Feedback pedagógico F4: integración en Vue
+
+### Objetivo e implementación
+Se consultaron AGENTS.md, ADR-012, devlog y seguimiento. Se implementa exclusivamente la UI sobre GET /tests/{id}/feedback existente, con calificación/respuestas/soluciones disponibles inmediatamente. No cambian corrección, workers, endpoints backend, datos ni dependencias.
+
+Nuevos useTestFeedback.js (polling/estado/cancelación) y components/AnswerFeedback.vue (explicación y teoría diferenciadas). TestView integra ambos, protege cargas/entregas obsoletas por revisión de ruta y mantiene borradores por blur. api.js admite señal cancelable y expone GET privado; otras peticiones conservan su timeout. Bloques «Sobre tu respuesta» y «Recuerda», colores existentes y texto seguro con interpolación; ningún HTML del LLM, campo vacío, código de etiqueta o ID interno visible. No se añaden feedback general, historial, estadísticas ni elección múltiple.
+
+### Decisiones y límites
+Primera consulta inmediata incluida en siete. Las siguientes son secuenciales, tres segundos tras cada respuesta; sin setInterval. Se detiene por estado final/error terminal o al alcanzar siete consultas/21 s, lo que suceda antes. Siete respuestas rápidas pendientes agotan el presupuesto hacia el segundo 18; el límite temporal sigue siendo 21. Un temporizador independiente y comprobación monotónica rechazan respuestas tardías incluso si el temporizador se retrasa. AbortController cancela solo GET, no el trabajo del backend. Cambio de test/desmontaje limpia timers y descarta resultados/errores anteriores.
+
+Distingue pendiente, en curso, completado, no necesario, desactivado, error terminal y espera agotada; añade conexión/reintento y compatibilidad con estado null antiguo. Fallos reintentables del proceso, red/408/429/5xx continúan dentro del presupuesto; 401 conserva logout. La nota nunca se borra por fallos del feedback. La compatibilidad del código feedback_desactivado y estado null se obtiene del contrato real, sin modificarlo.
+
+### Pruebas y resultados reales
+- Primera suite frontend: 114 aprobadas. Tras añadir límite con temporizador retrasado, datos malformados/vacíos y entregas obsoletas: **119 aprobadas** (78 previas + 41 nuevas).
+- Frontend: **98,70 % líneas**, **94,16 % ramas**, frente a 98,40 %/93,42 %. Polling y componente nuevos al 100 % de líneas. ESLint, Prettier, build Vite y LCOV con 13 archivos correctos.
+- Backend completo en MongoDB aislado: **539 aprobadas**, ninguna omitida, 119,17 s; líneas **2294/2354=97,45 %**, sin cambios respecto a F3. Ruff check/formato 59 archivos y XML con 27 módulos correctos. Se conserva aviso Starlette/TestClient HTTPX preexistente. No validación CI/Sonar remota.
+- Node 24 efímero mediante Docker; npm no estaba en PATH del host. Normalización LF únicamente en copia temporal para el check global, dado CRLF preexistente del checkout. Prettier sobre los archivos realmente afectados, sin cambiar reglas ni formatear el resto.
+- Edge headless con API simulada: anchuras **375, 768 y 1440 px**, scrollWidth igual al viewport, columna **335, 712 y 740 px**, sin desbordamientos ni pageerror. Verificado resultado mientras feedback está pendiente, explicación/teoría posteriores y estrés con texto de 500 caracteres sin espacios más teoría larga. Capturas revisadas visualmente y script en .tools/feedback-phase4-*.
+- MongoDB de pruebas: replica set autenticado/tmpfs trainer-feedback-phase4, bases aleatorias eliminadas por fixtures. Navegador usa solo API interceptada, sin persistir datos ni contactar con Anthropic. Compose efectivo mantiene **BANK_REFILL_ENABLED=false y FEEDBACK_ENABLED=false**. No se arranca backend/volumen habitual.
+
+### Archivos y seguimiento
+Nuevos: frontend/src/useTestFeedback.js, frontend/src/components/AnswerFeedback.vue y frontend/tests/feedback.test.js. Modificados: TestView.vue, api.js, styles.css, tests/api.test.js y tests/practice.test.js. Se actualizan ADR-012 y seguimiento, sin nuevo ADR. No README, dependencias, configuración de workers, backend funcional, Git de escritura o BD habitual modificados.
+
+### Pendientes para fase 5 y memoria
+ADR-012 documenta la prueba real controlada pendiente: catálogo/referencias/prompt revisados en base aislada; aprobación expresa y límites iniciales de una llamada/un intento; mezcla de correcta/incorrecta/vacía; comprobación de latencia, resultado persistido, teoría y no regeneración al volver a consultar. Debe revisarse pedagógicamente el feedback real; ninguna simulación lo acredita. El límite de espera de Vue no limita la duración del worker ni debe interpretarse como fallo definitivo del backend.
+
+Para la memoria: independencia entre calificación y explicación eventual, unión por ID estable, seguridad de texto y ciclo de vida de peticiones, presupuestos de consultas/tiempo frente a recuperación durable del servidor, y validación responsive. No se adelanta fase 5.

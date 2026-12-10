@@ -1,8 +1,10 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../api.js'
 import { auth } from '../auth.js'
+import AnswerFeedback from '../components/AnswerFeedback.vue'
+import { useTestFeedback } from '../useTestFeedback.js'
 
 const route = useRoute()
 const test = ref(null)
@@ -17,6 +19,13 @@ let loadVersion = 0
 let submissionFinished = Promise.resolve()
 const modal = ref(null)
 const reviewButton = ref(null)
+const {
+  state: feedbackState,
+  results: feedbackResults,
+  message: feedbackMessage,
+  start: startFeedback,
+  reset: resetFeedback,
+} = useTestFeedback()
 const answered = computed(
   () =>
     test.value?.preguntas.filter((q) =>
@@ -25,17 +34,19 @@ const answered = computed(
 )
 async function load() {
   const version = ++loadVersion
+  const id = route.params.id
+  resetFeedback()
   loading.value = true
   error.value = ''
   test.value = null
+  sending.value = false
+  submissionFinished = Promise.resolve()
   answers.value = {}
   saved = new Map()
   saveQueues = new Map()
   saveWarnings.value = {}
   try {
-    const loaded = await auth.authenticated((token) =>
-      api.test(route.params.id, token),
-    )
+    const loaded = await auth.authenticated((token) => api.test(id, token))
     if (version !== loadVersion) return
     test.value = loaded
     saved = new Map(
@@ -101,6 +112,8 @@ function close() {
 }
 async function submit() {
   if (sending.value) return
+  const version = loadVersion
+  const id = test.value.id
   let finishSubmission
   submissionFinished = new Promise((resolve) => {
     finishSubmission = resolve
@@ -108,9 +121,9 @@ async function submit() {
   sending.value = true
   error.value = ''
   try {
-    test.value = await auth.authenticated((token) =>
+    const completed = await auth.authenticated((token) =>
       api.submitTest(
-        route.params.id,
+        id,
         {
           respuestas: test.value.preguntas.map((q) => ({
             pregunta_id: q.pregunta_id,
@@ -120,17 +133,29 @@ async function submit() {
         token,
       ),
     )
+    if (version !== loadVersion) return
+    test.value = completed
     await nextTick()
   } catch (cause) {
-    error.value = cause.message
-    if (cause.status === 409) await load()
+    if (version === loadVersion) {
+      error.value = cause.message
+      if (cause.status === 409) await load()
+    }
   } finally {
-    sending.value = false
+    if (version === loadVersion) sending.value = false
     finishSubmission()
   }
 }
 onMounted(load)
 watch(() => route.params.id, load)
+watch(
+  () => (test.value?.estado === 'completado' ? test.value.id : null),
+  (id) => (id ? startFeedback(id) : resetFeedback()),
+  { flush: 'sync' },
+)
+onBeforeUnmount(() => {
+  loadVersion += 1
+})
 </script>
 
 <template>
@@ -228,6 +253,10 @@ watch(() => route.params.id, load)
         Puntuación: {{ test.puntuacion }} / 10 · Aciertos: {{ test.aciertos }} ·
         Errores: {{ test.total_preguntas - test.aciertos }}
       </p>
+      <section class="feedback-status message" aria-labelledby="feedback-title">
+        <h2 id="feedback-title">Feedback pedagógico</h2>
+        <p role="status" :data-state="feedbackState">{{ feedbackMessage }}</p>
+      </section>
       <article
         v-for="question in test.preguntas"
         :key="question.pregunta_id"
@@ -245,6 +274,10 @@ watch(() => route.params.id, load)
             {{ result.respuesta_dada || '(sin respuesta)' }}
           </p>
           <p>Soluciones: {{ result.respuestas_aceptadas.join(' / ') }}</p>
+          <AnswerFeedback
+            :result="result"
+            :feedback="feedbackResults.get(result.pregunta_id)"
+          />
         </template>
       </article>
     </template>

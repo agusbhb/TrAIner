@@ -23,6 +23,38 @@
 .exercise-card h2 {
   font-size: 17px;
 }
+.feedback-status h2 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.answer-feedback {
+  margin-top: 16px;
+  min-width: 0;
+  line-height: 1.6;
+}
+.feedback-explanation,
+.feedback-theory {
+  padding: 14px;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.feedback-explanation {
+  background: #f0f3e9;
+  border-left: 3px solid #628e66;
+}
+.feedback-theory {
+  margin-top: 10px;
+  background: #faf6ea;
+  border-left: 3px solid #b78b35;
+}
+.answer-feedback h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.answer-feedback p {
+  margin: 0;
+  white-space: pre-wrap;
+}
 dialog {
   width: calc(100% - 40px);
   max-width: 440px;
