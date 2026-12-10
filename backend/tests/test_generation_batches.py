@@ -106,7 +106,12 @@ def test_seed_and_atomic_activation_preserve_versions_and_remain_idempotent(v3):
     assert list(database.Prompts.find().sort("_id", 1)) == before
     client.portal.call(activate, client.app.state.database, 2)
     assert database.Prompts.count_documents({"tipo": "generacion", "activo": True}) == 1
-    assert database.Prompts.find_one({"asignatura_id": SUBJECT_ID, "activo": True})["version"] == 2
+    assert (
+        database.Prompts.find_one(
+            {"asignatura_id": SUBJECT_ID, "tipo": "generacion", "activo": True}
+        )["version"]
+        == 2
+    )
 
 
 @pytest.mark.parametrize("quantity,duplicates", [(30, 2), (5, 5)])

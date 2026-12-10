@@ -4,8 +4,8 @@
     "codigo": "respuesta_vacia",
     "nombre": "Respuesta vacía",
     "ambito": "general",
-    "descripcion": "La respuesta está vacía tras eliminar espacios exteriores. Clasificación determinista del backend; no enviar al LLM.",
-    "feedback_teorico": "Has dejado el hueco sin responder. Intenta completar la forma verbal indicada.",
+    "descripcion": "Cadena vacía tras strip. Etiqueta exclusiva del backend: nunca ofrecer ni seleccionar en el LLM.",
+    "feedback_teorico": null,
     "activo": true
   },
   {
@@ -13,8 +13,8 @@
     "codigo": "respuesta_no_relacionada",
     "nombre": "Respuesta no relacionada",
     "ambito": "general",
-    "descripcion": "Texto sin relación con el enunciado ni con la respuesta solicitada; no confundir con una forma verbal pertinente pero incorrecta.",
-    "feedback_teorico": "Revisa qué pide el hueco y utiliza una respuesta relacionada con la oración.",
+    "descripcion": "Contenido ajeno al hueco: conversación, instrucciones o texto sin relación lingüística con lo solicitado. No usar para un intento reconocible de verbo o palabra del contexto. Puede devolverse sin explicación.",
+    "feedback_teorico": null,
     "activo": true
   },
   {
@@ -22,7 +22,7 @@
     "codigo": "error_ortografico",
     "nombre": "Error ortográfico",
     "ambito": "general",
-    "descripcion": "Errata de escritura en una respuesta lingüísticamente pertinente. No utilizar cuando el fallo sea una regla de flexión o una forma verbal.",
+    "descripcion": "Errata accidental reconocible o apóstrofo omitido en una palabra o contracción pertinente. No usar para terminaciones gramaticales sistemáticas: esas corresponden a su etiqueta específica. No penalizar variantes ya aceptadas por el snapshot.",
     "feedback_teorico": "Comprueba la escritura de la palabra y los signos necesarios.",
     "activo": true
   },
@@ -31,7 +31,7 @@
     "codigo": "error_vocabulario",
     "nombre": "Error de vocabulario",
     "ambito": "general",
-    "descripcion": "Palabra con significado inadecuado para el contexto, sin una regla gramatical más específica que explique el error.",
+    "descripcion": "Palabra pertinente pero de significado incorrecto, sin regla gramatical específica aplicable. No usar para flexión, selección de auxiliar, negación ni una respuesta ajena al ejercicio.",
     "feedback_teorico": "Elige la palabra cuyo significado encaje con el contexto.",
     "activo": true
   },
@@ -40,7 +40,7 @@
     "codigo": "concordancia_tercera_persona",
     "nombre": "Tercera persona singular",
     "ambito": "especifico",
-    "descripcion": "Concordancia afirmativa del verbo con he, she o it, incluidas reglas de terminación. Para have y has usar uso_have_has.",
+    "descripcion": "En afirmativas, falta o sobra la terminación de tercera persona singular, o se aplica mal su regla -s/-es/-ies. Excluye have/has (uso_have_has), estructuras con auxiliar y simples erratas accidentales.",
     "feedback_teorico": "En afirmativas con he, she o it, el verbo suele terminar en -s o -es; consonante + y cambia a -ies.",
     "activo": true
   },
@@ -49,7 +49,7 @@
     "codigo": "auxiliar_do_does",
     "nombre": "Selección de do o does",
     "ambito": "especifico",
-    "descripcion": "Elección incorrecta del auxiliar según el sujeto en preguntas o negativas. Si el auxiliar es correcto pero el verbo está flexionado, usar forma_verbal_tras_auxiliar.",
+    "descripcion": "El sujeto requiere otra forma de do/does, incluida su forma negativa. Si fallan auxiliar y verbo, priorizar esta etiqueta. No usar cuando el auxiliar es correcto y solo falla el verbo base.",
     "feedback_teorico": "Utiliza does con he, she o it y do con los demás sujetos en preguntas y negativas.",
     "activo": true
   },
@@ -58,7 +58,7 @@
     "codigo": "forma_verbal_tras_auxiliar",
     "nombre": "Verbo base tras auxiliar",
     "ambito": "especifico",
-    "descripcion": "El verbo principal está flexionado después de do, does o sus formas negativas, cuando corresponde el verbo base.",
+    "descripcion": "Con auxiliar do/does correcto, el verbo principal se flexiona indebidamente en vez de ir en forma base; incluye have/has. Si también es incorrecta la elección de auxiliar, priorizar auxiliar_do_does.",
     "feedback_teorico": "Después de do, does, don't o doesn't, el verbo principal se escribe en forma base.",
     "activo": true
   },
@@ -67,7 +67,7 @@
     "codigo": "negacion_present_simple",
     "nombre": "Estructura negativa",
     "ambito": "especifico",
-    "descripcion": "Falta o está mal formada la negación del presente simple. Priorizar auxiliar_do_does cuando el único fallo sea la concordancia del auxiliar.",
+    "descripcion": "Falta el valor negativo solicitado o la estructura don't/doesn't (do not/does not) está mal construida. Si solo falla la concordancia del auxiliar usar auxiliar_do_does; si solo falta el apóstrofo usar error_ortografico.",
     "feedback_teorico": "Las negativas emplean don't o doesn't más el verbo base. También son válidas do not y does not.",
     "activo": true
   },
@@ -76,7 +76,7 @@
     "codigo": "orden_interrogativo_present_simple",
     "nombre": "Orden interrogativo",
     "ambito": "especifico",
-    "descripcion": "Orden incorrecto del auxiliar, sujeto o verbo en una pregunta de presente simple, sin otro fallo más específico.",
+    "descripcion": "La respuesta insertada en el hueco produce un orden interrogativo incorrecto de auxiliar, sujeto o verbo. No atribuir al alumno el orden ya fijado por el enunciado. Si solo falla do/does, usar auxiliar_do_does.",
     "feedback_teorico": "En preguntas, coloca do o does antes del sujeto y después el verbo base. La partícula interrogativa va al principio.",
     "activo": true
   },
@@ -85,7 +85,7 @@
     "codigo": "uso_have_has",
     "nombre": "Have y has como verbo principal",
     "ambito": "especifico",
-    "descripcion": "Selección incorrecta de have o has en afirmativas. Tras un auxiliar, clasificar la flexión indebida como forma_verbal_tras_auxiliar.",
+    "descripcion": "En afirmativas, elección incorrecta de have frente a has según el sujeto. No usar tras auxiliares: allí corresponde forma_verbal_tras_auxiliar si do/does es correcto.",
     "feedback_teorico": "Como verbo principal, utiliza has con he, she o it y have con los demás. Con do o does, el verbo es have.",
     "activo": true
   }

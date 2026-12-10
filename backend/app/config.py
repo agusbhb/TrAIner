@@ -20,6 +20,27 @@ class Settings(BaseSettings):
     )
     anthropic_max_tokens: int = Field(default=4096, ge=256, le=16000)
 
+    feedback_model: str | None = Field(default=None, pattern=r"^claude-[a-z0-9][a-z0-9._-]+$")
+    feedback_max_tokens: int = Field(default=4096, ge=256, le=16000)
+    feedback_timeout_seconds: float = Field(default=60, gt=0, le=300)
+    feedback_enabled: bool = False
+    feedback_poll_seconds: float = Field(default=1, ge=0.01, le=30)
+    feedback_lease_seconds: int = Field(default=90, ge=2, le=600)
+    feedback_retry_seconds: float = Field(default=5, ge=0, le=300)
+    feedback_max_attempts: int = Field(default=3, ge=1, le=3)
+    feedback_max_calls: int = Field(default=3, ge=1, le=3)
+
+    @field_validator("feedback_model", mode="before")
+    @classmethod
+    def optional_feedback_model(cls, value):
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def feedback_lease_covers_timeout(self):
+        if self.feedback_lease_seconds < self.feedback_timeout_seconds + 1:
+            raise ValueError("El lease de feedback debe superar el timeout del proveedor")
+        return self
+
     bank_refill_batch_size: int = Field(default=30, ge=1, le=50)
     bank_generation_max_rounds: int = Field(default=3, ge=1, le=5)
     bank_refill_poll_seconds: float = Field(default=1, ge=0.01, le=30)

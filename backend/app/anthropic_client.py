@@ -14,9 +14,11 @@ ENDPOINT = "https://api.anthropic.com/v1/messages"
 class AnthropicError(RuntimeError):
     """Mensajes controlados, sin cuerpos HTTP ni credenciales."""
 
-    def __init__(self, message, diagnostic=None):
+    def __init__(self, message, diagnostic=None, *, category="contrato", status_code=None):
         super().__init__(message)
         self.diagnostic = diagnostic
+        self.category = category
+        self.status_code = status_code
 
 
 def validation_details(error, redact, prefix=""):
@@ -59,10 +61,14 @@ def anthropic_schema(schema):
 class AnthropicClient:
     def __init__(self, api_key, model, *, timeout_seconds, max_tokens, transport=None):
         if api_key is None:
-            raise AnthropicError("Configura ANTHROPIC_API_KEY en el .env local")
+            raise AnthropicError(
+                "Configura ANTHROPIC_API_KEY en el .env local", category="configuracion"
+            )
         key = api_key.get_secret_value()
         if len(key) < 20 or any(part in key.lower() for part in ("change_me", "replace_me")):
-            raise AnthropicError("ANTHROPIC_API_KEY no contiene una clave válida")
+            raise AnthropicError(
+                "ANTHROPIC_API_KEY no contiene una clave válida", category="configuracion"
+            )
         self.api_key = api_key
         self.model = model
         self.timeout_seconds = timeout_seconds
@@ -72,7 +78,7 @@ class AnthropicClient:
     def redact(self, text):
         return text.replace(self.api_key.get_secret_value(), "[REDACTADO]")
 
-    async def send(self, prompt, output_schema, diagnostic):
+    async def send(self, prompt, output_schema, diagnostic, *, system=None):
         try:
             async with httpx.AsyncClient(
                 transport=self.transport,
@@ -81,32 +87,39 @@ class AnthropicClient:
                 trust_env=False,
                 verify=tls_context(),
             ) as client:
+                payload = {
+                    "model": self.model,
+                    "max_tokens": self.max_tokens,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "stream": False,
+                    "output_config": {
+                        "format": {
+                            "type": "json_schema",
+                            "schema": anthropic_schema(output_schema),
+                        }
+                    },
+                }
+                if system is not None:
+                    payload["system"] = system
                 response = await client.post(
                     ENDPOINT,
                     headers={
                         "x-api-key": self.api_key.get_secret_value(),
                         "anthropic-version": "2023-06-01",
                     },
-                    json={
-                        "model": self.model,
-                        "max_tokens": self.max_tokens,
-                        "messages": [{"role": "user", "content": prompt}],
-                        "stream": False,
-                        "output_config": {
-                            "format": {
-                                "type": "json_schema",
-                                "schema": anthropic_schema(output_schema),
-                            }
-                        },
-                    },
+                    json=payload,
                 )
         except httpx.TimeoutException:
             raise AnthropicError(
-                "Anthropic agotó el tiempo de espera; no se ha reintentado", diagnostic
+                "Anthropic agotó el tiempo de espera; no se ha reintentado",
+                diagnostic,
+                category="timeout",
             ) from None
         except httpx.RequestError:
             raise AnthropicError(
-                "No se pudo conectar con Anthropic; revisa red y certificados", diagnostic
+                "No se pudo conectar con Anthropic; revisa red y certificados",
+                diagnostic,
+                category="conexion",
             ) from None
         return response
 
@@ -131,6 +144,8 @@ class AnthropicMessage:
             raise AnthropicError(
                 f"Anthropic devolvió HTTP {response.status_code}; no se ha reintentado",
                 self.diagnostic,
+                category="http",
+                status_code=response.status_code,
             )
         if len(response.content) > 1024 * 1024:
             self.fail("respuesta_http", "tamano_maximo", "La respuesta supera 1 MiB")

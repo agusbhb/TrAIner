@@ -328,10 +328,22 @@ class AIModel(Model):
     modelo: NonEmpty
 
 
+class FeedbackDiagnostic(Model):
+    campo: str = Field(max_length=200)
+    regla: str = Field(max_length=100)
+
+
 class FeedbackCallMetrics(LLMMetrics):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
     intento: int = Field(ge=1, strict=True)
+    prompt_id: MongoId | None = None
+    prompt_version: int | None = Field(default=None, gt=0, strict=True)
+    latencia_ms: int | None = Field(default=None, ge=0, strict=True)
+    respuestas_solicitadas: int | None = Field(default=None, ge=1, strict=True)
+    respuestas_recibidas: int | None = Field(default=None, ge=0, strict=True)
     stop_reason: str | None = Field(default=None, max_length=200)
     error_codigo: LabelCode | None = None
+    diagnosticos: list[FeedbackDiagnostic] = Field(default_factory=list, max_length=20)
 
 
 class FeedbackMetrics(LLMMetrics):
@@ -345,6 +357,9 @@ class FeedbackProcess(Model):
     feedback_id: MongoId = Field(default_factory=ObjectId)
     estado: Literal["pendiente", "en_curso", "completado", "error", "no_necesario"] = "pendiente"
     intentos: int = Field(default=0, ge=0, strict=True)
+    llamadas_autorizadas: int = Field(default=0, ge=0, le=3, strict=True)
+    limite_intentos: int = Field(default=3, ge=1, le=3, strict=True)
+    limite_llamadas: int = Field(default=3, ge=1, le=3, strict=True)
     creado_en: UTCDate
     iniciado_en: UTCDate | None = None
     finalizado_en: UTCDate | None = None
@@ -356,6 +371,10 @@ class FeedbackProcess(Model):
 
     @model_validator(mode="after")
     def coherent_process(self) -> Self:
+        if self.intentos > self.limite_intentos:
+            raise ValueError("Se ha excedido el presupuesto de intentos de feedback")
+        if self.llamadas_autorizadas > min(self.intentos, self.limite_llamadas):
+            raise ValueError("Se ha excedido el presupuesto de llamadas de feedback")
         if self.estado == "en_curso":
             if self.token is None or self.lease_hasta is None or self.intentos == 0:
                 raise ValueError("Feedback en curso requiere intento, token y lease")

@@ -1,6 +1,6 @@
 """Entradas y respuestas públicas; los documentos privados no son respuestas API."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BeforeValidator, EmailStr, Field
 
@@ -99,3 +99,25 @@ class PublicTest(Model):
     aciertos: int | None = None
     total_preguntas: int
     puntuacion: float | None = None
+
+
+class PublicErrorLabel(Model):
+    codigo: str
+    nombre: str
+    feedback_teorico: str | None
+
+
+class PublicAnswerFeedback(Model):
+    pregunta_id: str
+    feedback: str | None
+    etiqueta: PublicErrorLabel | None
+
+
+class PublicFeedback(Model):
+    test_id: MongoId
+    estado: Literal["pendiente", "en_curso", "completado", "error", "no_necesario"] | None
+    error_codigo: str | None = None
+    reintentable: bool = False
+    definitivo: bool = False
+    reintento_en: UTCDate | None = None
+    resultados: list[PublicAnswerFeedback]

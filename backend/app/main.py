@@ -15,6 +15,9 @@ from app import practice
 from app.anthropic import AnthropicProvider
 from app.config import Settings
 from app.database import create_client, initialize_database
+from app.feedback_contracts import FeedbackProvider
+from app.feedback_results import public_feedback
+from app.feedback_worker import FeedbackWorker
 from app.generation import GenerationProvider
 from app.models import (
     AcademicProfile,
@@ -29,6 +32,7 @@ from app.schemas import (
     AnswerInput,
     CreateTestRequest,
     LoginRequest,
+    PublicFeedback,
     PublicTest,
     RegisterRequest,
     SubjectResponse,
@@ -109,6 +113,7 @@ async def application_lifespan(app: FastAPI):
     client = create_client(settings)
     app.state.database = client[settings.mongodb_db]
     refiller = None
+    feedback_worker = None
     try:
         await client.admin.command("ping")
         await initialize_database(app.state.database)
@@ -116,6 +121,9 @@ async def application_lifespan(app: FastAPI):
         refiller = BankRefiller(app.state.database, settings, generation_provider)
         app.state.refiller = refiller
         refiller.start()
+        feedback_worker = FeedbackWorker(app.state.database, settings, app.state.feedback_provider)
+        app.state.feedback_worker = feedback_worker
+        feedback_worker.start()
         yield
     except PyMongoError:
         # No incluir el error original: puede contener datos de conexión.
@@ -123,13 +131,17 @@ async def application_lifespan(app: FastAPI):
             "MongoDB no está disponible; revisa la configuración y el servicio"
         ) from None
     finally:
+        if feedback_worker is not None:
+            await feedback_worker.stop()
         if refiller is not None:
             await refiller.stop()
         await client.close()
 
 
 def create_app(
-    settings: Settings | None = None, generation_provider: GenerationProvider | None = None
+    settings: Settings | None = None,
+    generation_provider: GenerationProvider | None = None,
+    feedback_provider: FeedbackProvider | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     if generation_provider is None and settings.bank_refill_enabled:
@@ -138,6 +150,7 @@ def create_app(
     app = FastAPI(title="TrAIner", version="0.1.0", lifespan=application_lifespan)
     app.state.settings = settings
     app.state.generation_provider = generation_provider
+    app.state.feedback_provider = feedback_provider
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
@@ -272,8 +285,17 @@ def create_app(
     ):
         return practice.public_test(
             await practice.submit_test(
-                request.app.state.database, user.id, ObjectId(test_id), payload.respuestas
+                request.app.state.database, user.id, ObjectId(test_id), payload.respuestas, settings
             )
         )
+
+    @app.get("/tests/{test_id}/feedback", response_model=PublicFeedback, tags=["Práctica"])
+    async def get_feedback(
+        test_id: Annotated[str, Path(pattern=r"^[0-9a-fA-F]{24}$")],
+        request: Request,
+        user: UserResponse = Depends(current_user),
+    ):
+        test = await practice.own_test(request.app.state.database, user.id, ObjectId(test_id))
+        return await public_feedback(request.app.state.database, test)
 
     return app

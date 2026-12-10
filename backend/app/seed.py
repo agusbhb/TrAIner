@@ -13,6 +13,11 @@ from app.config import Settings
 from app.content import load_educational_sheet
 from app.database import create_client, initialize_database
 from app.error_labels import initial_error_labels, validate_label_references
+from app.feedback_prompts import (
+    FEEDBACK_PROMPT_NAME,
+    FEEDBACK_VARIABLES,
+    validate_feedback_template,
+)
 from app.models import (
     PromptDocument,
     SubjectDocument,
@@ -71,6 +76,23 @@ def initial_generation_prompt(version: int = 2) -> PromptDocument:
         creado_en=created,
     )
     validate_generation_template(prompt)
+    return prompt
+
+
+def initial_feedback_prompt() -> PromptDocument:
+    source = Path(__file__).resolve().parent.parent / "seed_data/prompts/feedback_errores.v1.txt"
+    prompt = PromptDocument(
+        _id=ObjectId("720000000000000000000007"),
+        asignatura_id=SUBJECT_ID,
+        nombre=FEEDBACK_PROMPT_NAME,
+        tipo="evaluacion",
+        version=1,
+        activo=True,
+        variables_requeridas=sorted(FEEDBACK_VARIABLES),
+        contenido_prompt=source.read_text(encoding="utf-8"),
+        creado_en=datetime(2026, 12, 9, tzinfo=UTC),
+    )
+    validate_feedback_template(prompt)
     return prompt
 
 
@@ -148,6 +170,7 @@ def initial_documents() -> tuple[
             initial_generation_prompt(),
             initial_generation_prompt(3).model_copy(update={"activo": False}),
             initial_generation_prompt(4).model_copy(update={"activo": False}),
+            initial_feedback_prompt(),
         ]
     )
     validate_academic_reference(subject, LEVEL_ID, bank.tema_id)

@@ -180,7 +180,10 @@ def test_empty_tag_persisted_without_llm_and_preserved_after_deactivation(
         assert response["etiqueta_error_id"] == expected
         assert response["respuesta_dada"] == answer
         assert response["feedback"] is None
-    assert stored["feedback_proceso"] is None
+    process = stored["feedback_proceso"]
+    assert process["estado"] == ("no_necesario" if not answer.strip() else "error")
+    assert process["intentos"] == 0
+    assert process["llamadas_autorizadas"] == 0
     assert "feedback_ia" not in stored
     assert "etiquetas_error" not in stored
     before = copy.deepcopy(stored)

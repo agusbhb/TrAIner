@@ -85,6 +85,7 @@ def test_one_request_tls_headers_schema_and_metrics(settings, generation, monkey
         assert sent["model"] == settings.anthropic_model
         assert sent["max_tokens"] == settings.anthropic_max_tokens
         assert sent["stream"] is False
+        assert "system" not in sent
         assert sent["messages"] == [{"role": "user", "content": generation.prompt}]
         assert sent["output_config"]["format"] == {
             "type": "json_schema",

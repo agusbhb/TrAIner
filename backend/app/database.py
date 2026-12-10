@@ -71,6 +71,15 @@ async def initialize_database(database: AsyncDatabase) -> None:
     await database.Tests.create_index(
         [("usuario_id", ASCENDING), ("fechas.generacion", DESCENDING)], name="historial_usuario"
     )
+    await database.Tests.create_index(
+        [
+            ("feedback_proceso.estado", ASCENDING),
+            ("feedback_proceso.reintento_en", ASCENDING),
+            ("feedback_proceso.lease_hasta", ASCENDING),
+        ],
+        sparse=True,
+        name="feedback_trabajos",
+    )
     await database.Progreso.create_index(
         [("usuario_id", ASCENDING), ("banco_id", ASCENDING)],
         unique=True,
