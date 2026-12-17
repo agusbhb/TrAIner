@@ -241,13 +241,29 @@ it('selecciona solo temas propios y confirma antes de enviar respuestas vacías'
     'token',
   )
   expect(wrapper.text()).toContain('Puntuación: 5 / 10')
-  expect(wrapper.text()).toContain('Soluciones: study')
+  expect(wrapper.text()).toContain('Solución: study')
 })
 it('recupera el resultado persistido sin volver a entregar', async () => {
   api.test.mockResolvedValue(completed)
   await open('/tests/attempt')
   expect(wrapper.text()).toContain('Errores: 1')
   expect(wrapper.find('form').exists()).toBe(false)
+  expect(api.submitTest).not.toHaveBeenCalled()
+})
+
+it('muestra solo la primera solución del snapshot sin modificar las alternativas', async () => {
+  const result = structuredClone(completed)
+  const alternatives = ["doesn't like", 'does not like']
+  result.resultados[1].respuestas_aceptadas = alternatives
+  api.test.mockResolvedValue(result)
+  await open('/tests/attempt')
+  expect(wrapper.text()).toContain("Solución: doesn't like")
+  expect(wrapper.text()).not.toContain('does not like')
+  expect(wrapper.text()).not.toContain('Soluciones:')
+  expect(result.resultados[1].respuestas_aceptadas).toEqual([
+    "doesn't like",
+    'does not like',
+  ])
   expect(api.submitTest).not.toHaveBeenCalled()
 })
 

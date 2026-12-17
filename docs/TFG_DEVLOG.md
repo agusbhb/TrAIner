@@ -3202,3 +3202,213 @@ Nuevos: frontend/src/useTestFeedback.js, frontend/src/components/AnswerFeedback.
 ADR-012 documenta la prueba real controlada pendiente: catálogo/referencias/prompt revisados en base aislada; aprobación expresa y límites iniciales de una llamada/un intento; mezcla de correcta/incorrecta/vacía; comprobación de latencia, resultado persistido, teoría y no regeneración al volver a consultar. Debe revisarse pedagógicamente el feedback real; ninguna simulación lo acredita. El límite de espera de Vue no limita la duración del worker ni debe interpretarse como fallo definitivo del backend.
 
 Para la memoria: independencia entre calificación y explicación eventual, unión por ID estable, seguridad de texto y ciclo de vida de peticiones, presupuestos de consultas/tiempo frente a recuperación durable del servidor, y validación responsive. No se adelanta fase 5.
+
+
+## 2026-12-10 — Feedback F5: preparación del ensayo real, sin llamada autorizada
+
+### Objetivo y alcance
+Preparar la validación funcional, pedagógica y económica posterior con Vue, FastAPI, MongoDB y worker existentes. Se consultaron AGENTS.md, ADR-012 y seguimiento. Solo preparación y simulaciones; ninguna llamada a Anthropic, ninguna autorización sobre la base preparada y ninguna modificación de BD/volumen habitual. No se altera backend/app, frontend, Dockerfile, dependencias, prompts, reglas académicas o workers de producción.
+
+### Entorno y escenario
+Se añaden compose.feedback-trial.yml, overlay explícito compose.feedback-trial.run.yml, scripts/Prepare-FeedbackTrial.ps1, scripts/feedback_trial.py, fixture feedback_fase5.json y pruebas. Proyecto trainer-feedback-phase5, base trainer_feedback_phase5, replica set trainer-feedback-trial y volumen exclusivo persistente trainer-feedback-phase5_feedback_trial_data. Vue/Nginx 15176 y FastAPI 18006, solo loopback. Credenciales Mongo/JWT aleatorias exclusivas en .tools, acceso del alumno en archivo local sin imprimirlo y clave del proveedor en archivo inicialmente vacío. No se copia ni imprime la clave de .env habitual. TLS y CA del proyecto se mantienen; certificado presente en build/ejecución y verificación local CERT_REQUIRED/check_hostname correcta sin conexión externa.
+
+El fixture reutiliza ocho frases del seed y sustituye dos afirmativas por negativas revisadas para poder medir auxiliar y base tras auxiliar. No se generan ejercicios. Diez preguntas con cuatro correctas; close por closes, don't like por doesn't like, don't plays por don't play, lve por live, texto ajeno al ejercicio y una vacía. Resultado determinista calculado en memoria: 4/10, seis errores, cinco no vacíos enviados juntos; vacía excluida y clasificada al entregar. Clasificaciones LLM son expectativas pedagógicas a contrastar, no resultados forzados. No se alteran las cuotas del generador.
+
+Se verifica catálogo definitivo (4 generales/6 específicas activas), asociación al tema Present Simple A1 y feedback_errores v1 activo. El preparador normal obtiene nueve códigos dinámicos, sin respuesta_vacia, datos personales ni teoría completa. El snapshot se conserva y se coteja con el fixture; la herramienta de informe compara posteriormente etiquetas y métricas. El intento ya está reservado, pendiente, con nueve borradores guardados desde Vue; nunca se pulsó Confirmar entrega.
+
+### Autorización y límite económico
+FEEDBACK_ENABLED=true solo en el ensayo; BANK_REFILL_ENABLED=false. Límite por test: un intento/una llamada. FEEDBACK_TRIAL_RUN=0 y worker pausado en preparación. El arnés usa inyección de proveedor existente y un control global adicional persistente, sin modificar la arquitectura del worker. La colección ControlEnsayoFeedback existe únicamente en este ensayo, no es una colección de dominio nueva de producción.
+
+El documento único empieza con autorizado=false y contador cero. Antes del único HTTP posible se reclama el cupo global con find_one_and_update/majority, verificando autorización, límite uno y huella exacta del prompt/entrada preparada con el snapshot. Cualquier otro consumidor, test, fallo o reinicio no recupera cupo. No hay reset automático. El volumen persistente conserva evidencia y presupuesto. El modo de preparación además bloquea construir el adaptador real. Ejecución futura requiere clave local válida, comando autorizar --autorizar-anthropic y overlay RUN=1; ninguno se ha ejecutado en el stack preparado. La clave está vacía y el cupo real sigue en cero.
+
+### Comprobaciones efectivas
+- Docker Desktop estaba detenido; se inició la instalación existente sin cambiar su configuración. Solo se arrancó el nuevo stack y el MongoDB separado de pruebas. Builds frontend/backend correctos; preparación repetida conservó usuario, test, snapshots, borradores y presupuesto.
+- 22 pruebas nuevas dirigidas aprobadas: guardas de aislamiento, actividad previa, catálogo/asociaciones/snapshot/prompt, repetición idempotente, entrada de cinco errores, autorización explícita, modo preparación, concurrencia de cupo global, reinicio y fallo sin devolución de presupuesto, flujo completo simulado y lectura sin regeneración.
+- Suite backend final completa: **561 aprobadas**, sin omisiones, 127,19 s (539 previas + 22 nuevas). Cobertura backend/app **2294/2354=97,45 %**, sin cambios; no incluye scripts por el alcance vigente de cobertura. Ruff/formato **61 archivos** correctos. Se conserva el aviso previo Starlette/TestClient sobre HTTPX. No se repite suite frontend porque no cambia su código; su build sí se ejecuta.
+- Vue real + API FastAPI + MongoDB del ensayo, mediante Edge headless: login con alumno ficticio, Continuar test, diez campos, guía precargada por blur y modal 9 respondidas/1 pendiente. Captura .tools/feedback-phase5-review.png. No entrega, no tarea de feedback, no proveedor real. Herramienta local .tools/feedback-phase5-review.mjs nunca pulsa Confirmar entrega.
+- Compose base y overlay válidos. Configuración efectiva habitual BANK_REFILL_ENABLED=false/FEEDBACK_ENABLED=false; aislada false/true, RUN=0, máximos 1/1. Archivos locales de clave/credenciales excluidos de Git. No operaciones Git de escritura. CA verificada sin desactivar TLS; no precios, tokens o latencias reales inventados.
+
+### Hallazgo fuera de alcance
+npm ci durante build informó de tres vulnerabilidades transitivas de desarrollo: cross-spawn crítica, ws alta y minimatch baja. Se consultó npm audit JSON para identificarlas; npm audit --omit=dev devuelve cero. No se hacen actualizaciones de dependencias ni se ocultan avisos. Revisión específica pendiente antes de integrar cambios de dependencias; no equivale a evaluación de explotabilidad de la aplicación publicada.
+
+### Guía y pendientes
+Procedimiento completo en docs/ENSAYO_FEEDBACK_FASE5.md: matriz de preguntas, acceso sin mostrar secretos, comandos de autorización/ejecución futuros, observación temporal de DOM/Network sin leer JWT, tokens/latencias y fórmula de coste a completar con tarifa vigente, informe y parada conservando volumen. Nginx se reinicia después de recrear backend para refrescar DNS del upstream; solo servicios aislados.
+
+El ensayo queda disponible para revisión, worker pausado y sin autorización. Pendiente aprobación expresa para una llamada real; después contrastar semántica, castellano, teoría, tokens, latencia, tiempo hasta visualización, timeout de Vue con worker en curso y lectura repetida sin regeneración. No se marca F5 como completada. Devlog, ADR-012 y seguimiento actualizados; README y entorno habitual intactos.
+
+
+## 2026-12-10 — Feedback F5: cupo autorizado, entrega exclusivamente manual
+
+El autor autoriza expresamente una única llamada real y pide realizar personalmente la prueba desde Vue. Se habilita únicamente el ensayo existente, sin entregar el test ni consumir su cupo. Se consultaron AGENTS.md y ENSAYO_FEEDBACK_FASE5.md y se verificó antes que el único test seguía pendiente, con nueve borradores, sin proceso de feedback ni presupuesto consumido.
+
+La clave de Anthropic se dispone en el archivo local excluido .tools/feedback-phase5.anthropic.key sin imprimirla ni copiarla a archivos versionados; .env habitual no se modifica. Backend recreado inicialmente en RUN=0 para montar la clave. Comando autorizar --autorizar-anthropic valida el constructor del adaptador (sin HTTP) y persiste autorización. Después se arranca solo backend con el overlay RUN=1 y se reinicia frontend para refrescar el upstream Nginx. No se pulsa Confirmar entrega ni se invoca POST /tests/{id}/respuestas.
+
+Comprobación de entrega al autor: autorizado=true, worker_habilitado=true, cupo global **0/1**, un intento/una llamada por test, reposición false, test pendiente con nueve borradores. Login y consulta de perfil por el proxy Vue/FastAPI verificados sin imprimir credenciales/JWT. Huella agregada de las ocho colecciones de dominio idéntica antes/después: usuario, test/snapshot, respuestas, catálogo, banco y progreso conservados; solo cambia el control autorizado del ensayo. Configuración habitual BANK_REFILL_ENABLED=false y FEEDBACK_ENABLED=false intacta. No operaciones Git de escritura ni cambios de código funcional.
+
+Servicios aislados permanecen activos en localhost:15176, no se retiran. La ejecución real, revisión pedagógica y recopilación de métricas se dejan para la entrega manual y posterior solicitud del autor. No se atribuye consumo, latencia ni resultado de Anthropic todavía inexistente. No se repiten suites al no cambiar código; comprobaciones de estado, integridad, acceso y configuración realizadas. Guía y seguimiento actualizados con el estado habilitado.
+
+
+## 2026-12-11 — Ensayo F5 con respuestas libres y solución principal en Vue
+
+### Diagnóstico y alcance
+La entrega manual 6b1b49d13ef33bba2b0b93c2 obtuvo 5/10 (cuatro errores no vacíos y una vacía) desde otro usuario del ensayo. El arnés anterior rechazó su huella distinta de la guía con ensayo_bloqueado antes de HTTP. Estado académico completado, proceso error terminal y ledger local 1/1; cupo global 0/1, sin inicio de llamada, ID, tokens o coste conocidos. La reserva local no demuestra una llamada facturable. Se conserva íntegro ese documento y su evidencia; no se reactiva ni se reinicia ningún contador.
+
+### Ajustes implementados
+Se elimina del proveedor de ensayo la coincidencia obligatoria del prompt/entrada con la guía y, al autorizar, las restricciones de un solo usuario/test y respuestas exactas. Cualquier usuario ficticio de la base aislada puede realizar un intento con respuestas y nota libres. Persisten check_isolation, RUN explícito, autorización previa y reclamación global atómica con majority y límite uno, sin reembolso tras fallo/reinicio ni posibilidad de autorización repetida. La huella antigua se conserva como evidencia y la reconstrucción orientativa no condiciona las llamadas. No cambia el worker funcional ni el corrector.
+
+El informe selecciona por defecto el último intento completado y admite --test-id; refleja errores no vacíos/nota reales y separa guia_orientativa de lo observado. Los casos sin errores no vacíos no invocan proveedor ni consumen cupo. La guía pedagógica 4/10 permanece como escenario opcional, sin forzar clasificación o resultado.
+
+TestView muestra «Solución:» y únicamente respuestas_aceptadas[0]. El backend, el snapshot y el contexto LLM conservan todas las alternativas. Prueba Vue comprueba que la segunda alternativa no se renderiza y que el array recibido permanece completo.
+
+### Validación efectivamente realizada
+- 29 pruebas del arnés aprobadas (7 más que antes): respuestas alteradas pese a huella histórica, autorización después de actividad adicional, otro usuario, notas 0/5/9/10, todas vacías, peticiones concurrentes distintas, fallos/reinicio sin devolución y nuevo intento sin alterar el fallido ni sus métricas. Proveedor siempre simulado; bases trainer_test_* en MongoDB replica set tmpfs separado.
+- Suite backend completa: **568 aprobadas**, 142,11 s; backend/app **2294/2354 líneas = 97,45 %**. El alcance vigente de cobertura no incluye scripts. Ruff check y format --check correctos (61 archivos). Se mantiene el aviso previo Starlette/TestClient sobre HTTPX.
+- Suite frontend completa en Docker: **120 aprobadas**, líneas **98,70 %**, ramas **94,16 %**. ESLint, Prettier de los tres archivos afectados y build Vite correctos. format:check completo aprobado en copia efímera del contenedor con CRLF normalizado a LF, sin reformatear archivos ajenos en el checkout.
+- El intento inicial de comprobación en Windows no pudo iniciar Vitest/Vite por binding nativo de rolldown ausente; se usaron las dependencias Linux ya cacheadas del build Docker, sin cambios de lockfile/dependencias. Primer pase de nuevas pruebas detectó ObjectId sin serializar en el helper de prueba; corregido a string antes de la suite completa satisfactoria.
+- Imágenes aisladas reconstruidas y backend/frontend recreados con RUN=1. Antes de habilitar: cero tareas ejecutables. Después: hashes canónicos idénticos en las nueve colecciones, incluido ControlEnsayoFeedback; autorizado=true, worker_habilitado=true, contador global **0/1**, sin llamada_iniciada_en, reposición false y feedback true solo en ensayo. Huellas previas/posteriores locales en .tools, sin claves ni respuestas. No se repite autorizar, no hay entrega automática ni nueva llamada a Anthropic.
+
+### Entrega manual y pendientes
+Guía docs/ENSAYO_FEEDBACK_FASE5.md actualizada. Crear un usuario ficticio con email nuevo en localhost:15176/register, seleccionar Inglés/1.º ESO, hacer login y comenzar Present Simple; responder libremente y confirmar personalmente. Un usuario con cursor agotado no puede reutilizar las diez preguntas: se conserva su progreso, sin reponer contenido ni reposición automática. El intento original pendiente también se conserva. El resultado previo puede consultarse por ID en el informe. Mongo Express aislado sigue disponible en localhost:18086.
+
+La llamada real y su evaluación pedagógica/económica siguen pendientes de acción del autor. No cambios en BD/volúmenes/configuración habituales, README, contratos, dependencias o Git de escritura. Entorno habitual mantiene ambos workers desactivados. No se marca F5 como completada.
+
+Comprobación de acceso posterior a la actualización: Edge headless visitó únicamente /register a 375/768/1440 px, verificó formulario/catálogo y ausencia de desbordamientos. Cero peticiones de escritura; no se registró otro usuario ni se creó/entregó un test automáticamente. Compose base+overlay válido.
+
+## 2026-12-14 — Feedback F5: evidencia real, revisión pedagógica y propuesta de adopción
+
+### Objetivo y procedencia
+Verificar la comprobación manual realizada por el autor desde Vue con un usuario ficticio nuevo. Las fechas persistidas sitúan la ejecución el **2026-12-11**, entre 12:05:54.554 y 12:05:58.962 UTC (13:05 en Europe/Madrid); esta recopilación se realiza el 2026-12-14. No se repite el ensayo ni se llama al proveedor.
+
+Docker Desktop estaba detenido. Se inició la instalación existente y únicamente MongoDB del ensayo sobre su volumen previo. No se iniciaron backend web, worker ni frontend. Las herramientas de consulta se ejecutaron con python, sin invocar la factoría FastAPI, seed, initialize_database, authorize o explain. Base exclusiva trainer_feedback_phase5; ninguna consulta o modificación de datos de desarrollo.
+
+### Resultado, trazabilidad y consumo verificados
+- Test **6b1be6f225ccc891ae142687**, académico completado; feedback_proceso completado, un intento y una autorización local. Diez respuestas definitivas: cinco correctas, cuatro errores no vacíos y una vacía. Recalculada la corrección con grade y las diez respuestas/snapshots: **5/10**, coincidente con estadisticas.
+- Prompt feedback_errores v1, ObjectId **720000000000000000000007**; se comprobó una única evaluación activa y texto idéntico al v1 revisado. Modelo **claude-haiku-4-5-20251001**, proveedor Anthropic directo.
+- ID de la llamada: **msg_011ChuufqGkxPpCwMGMZ8S2E**. Ledger: una llamada con stop_reason=end_turn, cuatro respuestas solicitadas y cuatro recibidas, sin error ni diagnósticos de contrato.
+- **2.397 tokens de entrada, 297 de salida (2.694 total)**. Los subtotales conocidos coinciden con los totales. coste_estimado_usd permanece null: no se asigna tarifa ni importe monetario no medido.
+- **Latencia del adaptador: 4.170 ms**; incluye transporte y validación, no es una medición exclusiva del cómputo de Claude.
+- feedback_proceso.creado_en: 2026-12-11T12:05:54.554Z; iniciado_en: 12:05:54.776Z; finalizado_en: 12:05:58.962Z. Creación→inicio **222 ms**, inicio→fin **4.186 ms**, creación→fin **4.408 ms**.
+- error_codigo, token, lease_hasta y reintento_en nulos al finalizar. Snapshots de enunciados y soluciones conservados; negativa admite tanto doesn't like como does not like.
+- ControlEnsayoFeedback conserva autorizado=true, limite_llamadas=1 y llamadas_autorizadas=1: **cupo global 1/1 consumido**. llamada_iniciada_en=2026-12-11T12:05:54.788Z. No se reinicia ni se habilita otra llamada. Su test_id sigue identificando la guía original, no el intento que consumió el cupo: el control es global para todos los usuarios del ensayo.
+- Se conserva el test anterior 6b1b49d13ef33bba2b0b93c2, feedback error/ensayo_bloqueado y ledger local 1/1 sin consumo externo conocido. No confundir esa reserva local con una segunda llamada. El intento original 6b1ac320334af1899baac38b continúa pendiente.
+
+### Etiquetas resueltas y feedback híbrido
+Catálogo comprobado: cuatro generales y seis específicas de Present Simple A1; nueve opciones enviables al LLM (sin respuesta_vacia). El índice codigo_unique y el índice sparse feedback_trabajos están presentes.
+
+| Pregunta | Respuesta dada | Soluciones del snapshot | Código resuelto | ObjectId persistido |
+|---|---|---|---|---|
+| 3 | `went` | `goes` | `concordancia_tercera_persona` | `730000000000000000000005` |
+| 5 | `close` | `closes` | `concordancia_tercera_persona` | `730000000000000000000005` |
+| 6 | `do not like` | `doesn't like` / `does not like` | `auxiliar_do_does` | `730000000000000000000006` |
+| 9 | `""` | `speak` | `respuesta_vacia` | `730000000000000000000001` |
+| 10 | `hass` | `has` | `error_ortografico` | `730000000000000000000003` |
+
+#### Pregunta 3
+Enunciado: He ___ (go) to school by bus every morning.
+
+Feedback persistido: «El Present Simple requiere la forma base del verbo tras el sujeto. Aquí necesitas 'goes' (tercera persona singular), no el pasado 'went'.».
+
+Teoría recuperada mediante EtiquetasError: «En afirmativas con he, she o it, el verbo suele terminar en -s o -es; consonante + y cambia a -ies.».
+
+#### Pregunta 5
+Enunciado: The shop ___ (close) at six every evening.
+
+Feedback persistido: «El verbo 'close' requiere la terminación -s en tercera persona singular: 'closes'. El sujeto 'The shop' es singular.».
+
+Teoría recuperada mediante EtiquetasError: «En afirmativas con he, she o it, el verbo suele terminar en -s o -es; consonante + y cambia a -ies.».
+
+#### Pregunta 6
+Enunciado: She ___ (not like) milk.
+
+Feedback persistido: «Con sujeto de tercera persona singular como 'She', la negación requiere 'doesn't' (do+es+n't), no 'do not'. Usa 'doesn't like'.».
+
+Teoría recuperada mediante EtiquetasError: «Utiliza does con he, she o it y do con los demás sujetos en preguntas y negativas.».
+
+#### Pregunta 9
+Enunciado: You ___ (speak) English very well.
+
+Feedback persistido: null (sin llamada LLM para la respuesta vacía).
+
+Teoría recuperada mediante EtiquetasError: null.
+
+#### Pregunta 10
+Enunciado: My brother ___ (have) breakfast at seven every day.
+
+Feedback persistido: «La forma correcta del verbo 'have' en tercera persona es 'has', no 'hass'. Recuerda que tiene solo una 's' al final.».
+
+Teoría recuperada mediante EtiquetasError: «Comprueba la escritura de la palabra y los signos necesarios.».
+
+
+### Privacidad, persistencia y límites de la evidencia
+Las cinco correctas conservan feedback y etiqueta nulos. La vacía tiene respuesta_dada="" y respuesta_vacia, sin explicación ni teoría. El preparador reconstruido desde el snapshot selecciona exactamente los cuatro errores no vacíos (preguntas 3, 5, 6 y 10), coherentes con las cuatro entradas solicitadas/recibidas del ledger. Se inspeccionó el filtro funcional de correctas/vacías. No se conserva el cuerpo HTTP original: la exclusión se respalda en contrato/código, reconstrucción y métricas, no en una captura de red inventada.
+
+Se leyeron los resultados con public_feedback dos veces y se comprobó igualdad de respuesta y documento, sin escrituras ni nuevas tareas. No se invocó el endpoint mediante un nuevo lifespan que pudiera iniciar workers. Se tomó una huella canónica de las nueve colecciones y se contrastó al finalizar. Una llamada real con ID/consumos conocidos y cupo global consumido es la evidencia del ensayo controlado; no se consultó la facturación ni el panel remoto de Anthropic.
+
+El autor confirma aparición correcta del feedback desde Vue y espera reducida. No hay medición DOM/Network almacenada del tiempo hasta pintado ni del número exacto de consultas: **4.408 ms mide la tarea del backend, no la visualización**. Timeout del polling, continuidad tras abandonarlo y fallos/reintentos quedan cubiertos por simulaciones anteriores, no por esta ejecución real.
+
+### Observación pedagógica y decisión pendiente
+La explicación de went comienza «El Present Simple requiere la forma base del verbo tras el sujeto», generalización imprecisa para la afirmativa con he: corresponde goes, no la forma base go. La solución es correcta y se reconoce went como pasado, pero esa frase puede confundir al alumno.
+
+went/goes y close/closes recibieron el mismo ObjectId de concordancia_tercera_persona. Es el resultado observado, no una validación de que ambas causas sean equivalentes: went corresponde principalmente a selección de un tiempo verbal distinto; close carece de la concordancia de tercera persona en el presente esperado.
+
+Se propone valorar la etiqueta general **tiempo_verbal_incorrecto** (código provisional) para una forma de otro tiempo cuando el contexto marque inequívocamente el objetivo. Distinguirla de concordancia, auxiliar y ortografía y acordar prioridad causal al permitir solo una etiqueta. Sería reutilizable entre temas, con criterios/teoría y pruebas pedagógicas antes de activarla. No se añade al catálogo ni al prompt y no se reclasifica el histórico. Una sola ejecución no demuestra calidad pedagógica sistemática.
+
+### Documentación, adopción y comprobaciones
+ADR-012 contiene una propuesta de adopción conservadora sobre copia restaurada, sin trasladar el arnés ni sus restricciones a la aplicación habitual. Catálogo/prompt y eventual compatibilidad de documentos antiguos se validarán antes de habilitar los dos workers, con límites explícitos y revisión de tareas existentes.
+
+Solo cambian documentación del ensayo/devlog, ADR-012 y seguimiento. No se ejecutan suites, lint o builds: no cambia código funcional; se ejecutan recálculo, validación de modelos, resolución de ObjectId, catálogo/prompt/índices, lecturas repetidas y conservación de documentos. Última regresión previa: 568 backend y 120 frontend, coberturas 97,45 % y 98,70 %; no son pruebas repetidas hoy. CI/Sonar del incremento y adopción habitual pendientes.
+
+Ambos flags habituales siguen false según Compose efectivo. No nuevas llamadas, reinicios de presupuesto, borrados, modificaciones de la BD habitual, cambios de catálogo/prompt, README u operaciones Git de escritura. Evidencia y volumen aislados conservados.
+
+## 2026-12-15 — Adopción aditiva del feedback en el entorno habitual
+
+### Alcance y decisión
+El autor autoriza adoptar el esquema validado y preparar una demostración, sin llamadas reales ni activar workers. Se consultan AGENTS.md, ADR-012, evidencia F5 y propuesta anterior. Se usa una herramienta explícita y pequeña, scripts/adopt_feedback.py: inspección por defecto y --apply para aplicar. No se crea framework ni colección de migraciones. No se cambian worker, corrector, contrato público, catálogo pedagógico, prompt, dependencias, README o configuración Git.
+
+Docker Desktop estaba detenido. Se inicia la instalación existente y únicamente MongoDB habitual para el inventario/backup. Configuración efectiva desde .env normal y su overlay CA conservado: proyecto trainer-schema3, BD trainer, replica set trainer-local, volumen externo trainer-schema3_mongodb_data. MongoDB ya era 8.0.38; no se actualiza versión ni sustituye volumen. La imagen backend habitual era anterior al feedback y se reconstruye desde el código actual, igual que frontend.
+
+### Inventario previo, backup y copia
+Siete colecciones: Usuarios 2, Asignaturas 1, Prompts 5, Bancos 1, BancoEjercicios 40, Tests 3, Progreso 2. Tres Tests compatibles con los modelos actuales, sin pendientes duplicados. Sin EtiquetasError ni referencias específicas ni feedback_errores; generación v4 activa, reposición anterior completada y sin trabajos de feedback.
+
+Backup completo con datos e índices, sin imprimir credenciales, en **.tools/feedback-adoption-20261215-c377b50a/before.archive.gz**; SHA256 **E90E0C8D44E4D7F6B39412B7E4332E5E0154E6B13D775B439EEF6207B55DFEE6**. Restaurado sin drop sobre una BD nueva **trainer_test_feedback_adoption_c377b50a**, en otro MongoDB replica set/credenciales/red, proyecto trainer-feedback-adoption y volumen persistente trainer-feedback-adoption_adoption_data. Se restauraron 54 documentos sin errores; documentos e índices de las siete colecciones coinciden exactamente con el origen mediante manifiestos canónicos.
+
+La actualización se aplica primero en esa copia. Se repite: manifiesto completo idéntico, incluidos índices. Se abre FastAPI habitual con ambos flags false sobre la copia y se verifica perfil de los dos usuarios mediante JWT local de prueba, lectura propia de los tres Tests, rechazo 404 a otro usuario y GET feedback en completados. No se conocen ni cambian contraseñas; se conservan sus hashes. Arranque/lecturas no alteran documentos o índices. Proveedores concurrentes se ensayan en otras bases trainer_test_* aleatorias del MongoDB aislado; no se inyecta contenido simulado en la copia ni en desarrollo.
+
+### Implementación y actualización real
+Preflight valida todas las colecciones funcionales con sus modelos, compatibilidad de Tests, IDs curriculares, objetivo A1, ausencia de colecciones ajenas y pendientes duplicados. Rechaza contenido pedagógico/template distinto y feedback legado no vacío; no los borra ni transforma silenciosamente. Ambos flags deben ser false para usar la CLI.
+
+Adopción: crear EtiquetasError si falta y su índice codigo_unique; añadir índice sparse Tests.feedback_trabajos. Transacción corta para setOnInsert de las diez etiquetas canónicas, addToSet de seis ObjectId específicos al tema Present Simple A1 y población/activación de feedback_errores v1, desactivando solo otra evaluación activa si existiera. Conserva IDs existentes por código; nunca sobrescribe textos/criterios. No ejecuta seed_database ni initialize_database dentro de la herramienta: así no siembra preguntas ni sanea/elimina pendientes o inicializa cursores. Índices se crean fuera de la transacción; los datos curriculares y la activación del prompt se confirman juntos.
+
+Tras las pruebas y nueva comparación del origen con el backup, se ejecuta --apply en trainer con servicios web aún detenidos; se repite y se comprueba idempotencia. Todo el resultado, incluidos índices, coincide con la copia ensayada. Se arrancan frontend/backend/Mongo Express con ambos flags false. La inicialización habitual no cambia documentos: vuelve a coincidir el manifiesto con la copia. La evidencia de usuarios, bancos, preguntas, Tests y Progreso es idéntica a la previa; el cambio en Asignaturas se limita a referencias de etiquetas y Prompts gana solo la evaluación v1.
+
+### Estado habitual final
+| Colección | Documentos |
+|---|---:|
+| Usuarios | 2 |
+| Asignaturas | 1 |
+| Prompts | 6 |
+| Bancos | 1 |
+| BancoEjercicios | 40 |
+| Tests | 3 |
+| Progreso | 2 |
+| EtiquetasError | 10 |
+
+Cuatro etiquetas generales, seis específicas, seis referencias en el tema y diez aplicables; nueve enviables al LLM excluyendo respuesta_vacia. Generación v4 y feedback_errores v1 activos en familias distintas. Los tres Tests existentes están completados y mantienen snapshots/respuestas/notas; no se crean tareas retroactivas. Colas de feedback y reposición: **cero pendientes, en curso o errores con reintento programado**, incluidos reintentos futuros.
+
+Backend arranca con uvicorn app.main:create_app --factory, sin variables TRIAL, fixtures, wrappers ni restricción de huella/cupo global. COLLECTIONS contiene exactamente las ocho colecciones funcionales; ControlEnsayoFeedback no existe en trainer. La clave habitual está presente y TLS carga CA con CERT_REQUIRED/check_hostname, sin probar conexión externa.
+
+Servicios saludables y HTTP 200: Vue localhost:5173/register, FastAPI localhost:8000/health, proxy Nginx /api/health y Mongo Express localhost:8081/db/trainer/ con autenticación local sin exponerla. GET de perfil de ambos usuarios y lectura propia de sus tres Tests en el backend real correctos, sin crear cuentas/intententos. Edge headless carga registro/catálogo a 375 px sin errores JS, desbordamiento ni peticiones de escritura.
+
+### Pruebas y calidad
+- **7 nuevas pruebas de integración**: dry-run de solo lectura, doble aplicación sin cambios, conservación de documentos/índices, rechazo de cambios pedagógicos/prompt/colección del arnés, activación exclusiva de evaluación, rechazo de feedback legado con contenido sin perderlo y publicación concurrente de ambos workers.
+- Prueba concurrente con generación v4: ambos trabajos observados en_curso simultáneamente, proveedores bloqueados con eventos y liberados después. Una petición simulada de cada tipo; 30 nuevas preguntas en secuencias 31–60, cuotas 21/6/3, feedback completado, nota 9/10, cursores y snapshots intactos, sin ControlEnsayoFeedback. Ambas tareas se detienen limpiamente al cerrar lifespan.
+- Suite backend completa: **575 aprobadas**, 220,00 s, cobertura backend/app **2294/2354=97,45 %**; scripts fuera del alcance vigente del agregado. Ruff y formato correctos, 63 archivos. Se mantiene advertencia previa Starlette/TestClient sobre HTTPX.
+- Frontend completo: **120 aprobadas**, líneas **98,70 %**, ramas **94,16 %**; ESLint, Prettier de los tres archivos previamente modificados y build Vite correctos. Imágenes normales reconstruidas, Compose con perfil tools y CA válido; git diff --check correcto. No CI/Sonar remoto ejecutado.
+- Primer pase de dos pruebas nuevas detectó campos extra en el JSON de login del helper; se ajustó el helper al contrato email/password. Una comprobación de inventario se corrigió para materializar un generador async antes de Counter. No fueron fallos funcionales ni cambios en datos del producto.
+
+### Separación, evidencias y próximos pasos
+Se detienen todos los contenedores F5 y la copia de adopción, sin down, eliminación de contenedores, bases o volúmenes persistentes. Se conserva el ensayo real, su resultado, fallo previo y cupo 1/1 consumido. Backup, manifiestos before/restored/copy.after/normal.after y live.audit se guardan en la carpeta privada .tools indicada, excluida de Git. No se importó nada del ensayo real al entorno habitual.
+
+BANK_REFILL_ENABLED=false y FEEDBACK_ENABLED=false permanecen en la configuración efectiva habitual; .env no se modifica. Los comandos de activación/parada están en ADR-012. Activar antes de iniciar la demostración: entregas con feedback desactivado se registran como error terminal y no se regeneran retroactivamente al habilitar. Con 40 preguntas, un alumno nuevo dispone de dos reservas de diez antes de disparar la reposición al quedar 20. El cupo global de F5 no se aplica al entorno habitual: mantiene límites por tarea, por test y por rondas, no un presupuesto global de una llamada.
+
+Pendientes: activación y demostración real del autor, evaluación pedagógica ampliada/etiqueta temporal y CI/Sonar del incremento. No llamadas reales, nuevas etiquetas, cambios de prompt, estadísticas, estética, README, staging, commits, pushes u otras escrituras Git.

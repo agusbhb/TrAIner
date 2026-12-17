@@ -273,7 +273,7 @@ onBeforeUnmount(() => {
             {{ result.es_correcta ? 'Correcta' : 'Incorrecta' }} · Tu respuesta:
             {{ result.respuesta_dada || '(sin respuesta)' }}
           </p>
-          <p>Soluciones: {{ result.respuestas_aceptadas.join(' / ') }}</p>
+          <p>Solución: {{ result.respuestas_aceptadas[0] }}</p>
           <AnswerFeedback
             :result="result"
             :feedback="feedbackResults.get(result.pregunta_id)"

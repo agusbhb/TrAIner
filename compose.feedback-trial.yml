@@ -1,0 +1,87 @@
+# Ensayo independiente. Usar siempre --env-file .tools/feedback-phase5.env y -p trainer-feedback-phase5.
+# No hereda servicios, red, base, credenciales ni volumen del Compose habitual.
+name: trainer-feedback-phase5
+services:
+  mongodb:
+    image: mongo:8.0.38
+    entrypoint: [bash, /opt/trainer/mongo-replica.sh]
+    environment:
+      MONGO_REPLICA_SET: trainer-feedback-trial
+      MONGO_REPLICA_HOST: mongodb:27017
+      MONGO_INITDB_ROOT_USERNAME: feedback_trial_admin
+      MONGO_INITDB_ROOT_PASSWORD: ${FB5_MONGO_ROOT_PASSWORD:?Ejecuta Prepare-FeedbackTrial.ps1}
+      MONGODB_DB: trainer_feedback_phase5
+      MONGO_APP_USER: feedback_trial_app
+      MONGO_APP_PASSWORD: ${FB5_MONGO_APP_PASSWORD:?Ejecuta Prepare-FeedbackTrial.ps1}
+    volumes:
+      - feedback_trial_data:/data/db
+      - ./docker/mongo-init.js:/docker-entrypoint-initdb.d/01-app-user.js:ro
+      - ./docker/mongo-replica.sh:/opt/trainer/mongo-replica.sh:ro
+      - ./docker/mongo-replica-health.js:/opt/trainer/mongo-replica-health.js:ro
+    networks: [database]
+    healthcheck:
+      test: [CMD, mongosh, --quiet, /opt/trainer/mongo-replica-health.js]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+  backend:
+    image: trainer-feedback-phase5-backend
+    build:
+      context: ./backend
+      secrets: [pip_ca_bundle]
+    command: [python, -m, uvicorn, scripts.feedback_trial:create_trial_app, --factory, --host, 0.0.0.0, --port, "8000"]
+    environment:
+      TRAINER_FEEDBACK_TRIAL: "1"
+      FEEDBACK_TRIAL_RUN: "0"
+      MONGODB_URI: mongodb://feedback_trial_app:${FB5_MONGO_APP_PASSWORD:?Falta entorno aislado}@mongodb:27017/trainer_feedback_phase5?authSource=trainer_feedback_phase5&replicaSet=trainer-feedback-trial
+      MONGODB_DB: trainer_feedback_phase5
+      JWT_SECRET: ${FB5_JWT_SECRET:?Falta entorno aislado}
+      ALLOWED_ORIGINS: '["http://localhost:15176","http://127.0.0.1:15176"]'
+      BANK_REFILL_ENABLED: "false"
+      FEEDBACK_ENABLED: "true"
+      FEEDBACK_MAX_CALLS: 1
+      FEEDBACK_MAX_ATTEMPTS: 1
+      FEEDBACK_POLL_SECONDS: 1
+      FEEDBACK_TIMEOUT_SECONDS: 60
+      FEEDBACK_LEASE_SECONDS: 90
+      FEEDBACK_RETRY_SECONDS: 5
+      ANTHROPIC_API_KEY: ""
+      ANTHROPIC_MODEL: claude-haiku-4-5-20251001
+      FEEDBACK_MODEL: claude-haiku-4-5-20251001
+      FEEDBACK_MAX_TOKENS: 4096
+      SSL_CERT_FILE: /run/secrets/pip_ca_bundle
+      FEEDBACK_TRIAL_ACCESS_FILE: /trial/access.json
+    secrets: [pip_ca_bundle, feedback_trial_api_key]
+    volumes:
+      - ./.tools/feedback-phase5.access.json:/trial/access.json
+    ports: [127.0.0.1:18006:8000]
+    networks: [database, access]
+    depends_on:
+      mongodb: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  frontend:
+    image: trainer-feedback-phase5-frontend
+    build:
+      context: ./frontend
+      secrets: [npm_ca_bundle]
+    ports: [127.0.0.1:15176:80]
+    networks: [access]
+    depends_on:
+      backend: {condition: service_healthy}
+volumes:
+  feedback_trial_data:
+networks:
+  database: {internal: true}
+  access: {}
+secrets:
+  pip_ca_bundle:
+    file: .tools/ca-bundle.pem
+  npm_ca_bundle:
+    file: .tools/ca-bundle.pem
+  feedback_trial_api_key:
+    file: .tools/feedback-phase5.anthropic.key

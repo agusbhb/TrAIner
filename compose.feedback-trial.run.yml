@@ -1,0 +1,6 @@
+# SOLO tras autorización expresa. No se utiliza durante la preparación.
+# No amplía presupuestos: el cupo global persistido sigue siendo uno.
+services:
+  backend:
+    environment:
+      FEEDBACK_TRIAL_RUN: "1"

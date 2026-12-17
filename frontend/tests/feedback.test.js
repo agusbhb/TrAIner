@@ -121,7 +121,7 @@ function gradeIsVisible() {
   expect(wrapper.text()).toContain('Aciertos: 1')
   expect(wrapper.text()).toContain('Errores: 4')
   expect(wrapper.text()).toContain('Tu respuesta: play')
-  expect(wrapper.text()).toContain('Soluciones: plays')
+  expect(wrapper.text()).toContain('Solución: plays')
 }
 beforeEach(async () => {
   vi.useFakeTimers({
