@@ -4,6 +4,8 @@ from datetime import UTC, datetime
 
 from fastapi import HTTPException
 
+from app.error_labels import label_empty_answers
+from app.feedback_worker import submission_feedback
 from app.models import (
     BlankQuestion,
     StudentAnswer,
@@ -165,7 +167,7 @@ async def save_draft(database, user_id, test_id, answer):
     return answer
 
 
-async def submit_test(database, user_id, test_id, answers):
+async def submit_test(database, user_id, test_id, answers, settings=None):
     test = await own_test(database, user_id, test_id)
     if test.estado != "pendiente":
         raise HTTPException(409, "Este test ya se ha entregado")
@@ -173,6 +175,7 @@ async def submit_test(database, user_id, test_id, answers):
         graded = grade(test.preguntas_generadas, answers)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
+    await label_empty_answers(database, graded)
     document = test.model_dump(by_alias=True)
     document.pop("respuestas_borrador", None)
     document.update(
@@ -184,6 +187,9 @@ async def submit_test(database, user_id, test_id, answers):
         },
     )
     document["fechas"]["resolucion"] = datetime.now(UTC)
+    document["feedback_proceso"] = submission_feedback(
+        graded, document["fechas"]["resolucion"], settings
+    ).model_dump()
     completed = TestDocument.model_validate(document)
     result = await database.Tests.replace_one(
         {"_id": test_id, "usuario_id": user_id, "estado": "pendiente"},

@@ -4,11 +4,10 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from pydantic import Field, ValidationError
+from pydantic import ValidationError
 
 from app.bank_contracts import (
     MODALITIES,
-    Counter,
     GeneratedBankQuestion,
     GenerationOutput,
     GenerationReference,
@@ -17,7 +16,8 @@ from app.bank_contracts import (
     modality_distribution,
 )
 from app.content import load_educational_sheet
-from app.models import AIModel, Model, SubjectDocument
+from app.llm_contracts import LLMMetrics
+from app.models import AIModel, SubjectDocument
 from app.prompts import (
     GenerationParameters,
     generation_output_schema,
@@ -37,14 +37,8 @@ class GenerationRequest:
     validacion_parcial: bool = False
 
 
-class GenerationResponse(Model):
+class GenerationResponse(LLMMetrics):
     payload: dict
-    tokens_entrada: Counter | None = None
-    tokens_salida: Counter | None = None
-    coste_estimado_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False, strict=True)
-    id_llamada: str | None = Field(default=None, max_length=200, pattern=r"^[A-Za-z0-9._-]+$")
-    modelo_utilizado: str | None = Field(default=None, max_length=200)
-    proveedor_utilizado: str | None = Field(default=None, max_length=100)
 
 
 class GenerationProvider(Protocol):
@@ -60,7 +54,6 @@ def sentence_key(text):
 
 def interleave_modalities(questions):
     """Turnos ponderados suaves; conserva objetos y orden dentro de cada modalidad.
-
     Los pesos son las cuotas del lote ya validado, nunca porcentajes globales.
     En empates se usa MODALITIES; no hay aleatoriedad ni modificación de preguntas.
     """
@@ -107,7 +100,6 @@ def question_contract_errors(error):
 
 async def filter_bank_duplicates(database, bank_id, output, *, session=None):
     """Solo lectura; los distractores no definen la identidad de una pregunta.
-
     El worker pasa su sesión para filtrar de nuevo al publicar atómicamente.
     El preview solo obtiene candidatas respecto al estado actual del banco.
     """

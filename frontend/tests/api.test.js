@@ -179,3 +179,21 @@ describe('Contrato HTTP y errores', () => {
     })
   })
 })
+
+it('consulta feedback por GET con Bearer y señal cancelable sin escribir datos', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response('{}'))
+  const controller = new AbortController()
+  await createApiClient(fetch).feedback(
+    'attempt /',
+    'memory-token',
+    controller.signal,
+  )
+  const [url, options] = fetch.mock.calls[0]
+  expect(url).toBe('/api/tests/attempt%20%2F/feedback')
+  expect(options.method).toBe('GET')
+  expect(options.headers.Authorization).toBe('Bearer memory-token')
+  expect(options.body).toBeUndefined()
+  expect(options.signal).toBe(controller.signal)
+  controller.abort()
+  expect(options.signal.aborted).toBe(true)
+})

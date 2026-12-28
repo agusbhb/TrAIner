@@ -1,10 +1,10 @@
 """Entradas y respuestas públicas; los documentos privados no son respuestas API."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BeforeValidator, EmailStr, Field
 
-from app.models import MCER, AcademicProfile, DraftAnswer, Level, Model, MongoId, UTCDate
+from app.models import MCER, AcademicProfile, DraftAnswer, Model, MongoId, UTCDate
 
 
 def normalize_email(value: object) -> object:
@@ -38,11 +38,24 @@ class UserResponse(Model):
     actualizado_en: UTCDate
 
 
+class PublicTopic(Model):
+    tema_id: MongoId
+    nombre: str
+    descripcion: str | None = None
+    nivel_mcer_objetivo: MCER | None = None
+
+
+class PublicLevel(Model):
+    nivel_id: MongoId
+    nombre_curso: str
+    temas: list[PublicTopic] = Field(default_factory=list)
+
+
 class SubjectResponse(Model):
     id: MongoId
     codigo: str
     nombre: str
-    niveles: list[Level]
+    niveles: list[PublicLevel]
 
 
 class TokenResponse(Model):
@@ -86,3 +99,25 @@ class PublicTest(Model):
     aciertos: int | None = None
     total_preguntas: int
     puntuacion: float | None = None
+
+
+class PublicErrorLabel(Model):
+    codigo: str
+    nombre: str
+    feedback_teorico: str | None
+
+
+class PublicAnswerFeedback(Model):
+    pregunta_id: str
+    feedback: str | None
+    etiqueta: PublicErrorLabel | None
+
+
+class PublicFeedback(Model):
+    test_id: MongoId
+    estado: Literal["pendiente", "en_curso", "completado", "error", "no_necesario"] | None
+    error_codigo: str | None = None
+    reintentable: bool = False
+    definitivo: bool = False
+    reintento_en: UTCDate | None = None
+    resultados: list[PublicAnswerFeedback]

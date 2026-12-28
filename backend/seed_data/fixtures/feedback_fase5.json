@@ -1,0 +1,104 @@
+[
+  {
+    "secuencia": 1,
+    "enunciado": "I ___ (play) football every Saturday.",
+    "respuestas_aceptadas": [
+      "play"
+    ],
+    "respuesta_ensayo": "play",
+    "etiqueta_esperada": null,
+    "modalidad": "afirmativa"
+  },
+  {
+    "secuencia": 2,
+    "enunciado": "She ___ (watch) TV after dinner every day.",
+    "respuestas_aceptadas": [
+      "watches"
+    ],
+    "respuesta_ensayo": "watches",
+    "etiqueta_esperada": null,
+    "modalidad": "afirmativa"
+  },
+  {
+    "secuencia": 3,
+    "enunciado": "He ___ (go) to school by bus every morning.",
+    "respuestas_aceptadas": [
+      "goes"
+    ],
+    "respuesta_ensayo": "goes",
+    "etiqueta_esperada": null,
+    "modalidad": "afirmativa"
+  },
+  {
+    "secuencia": 4,
+    "enunciado": "They ___ (study) English on Mondays.",
+    "respuestas_aceptadas": [
+      "study"
+    ],
+    "respuesta_ensayo": "study",
+    "etiqueta_esperada": null,
+    "modalidad": "afirmativa"
+  },
+  {
+    "secuencia": 5,
+    "enunciado": "The shop ___ (close) at six every evening.",
+    "respuestas_aceptadas": [
+      "closes"
+    ],
+    "respuesta_ensayo": "close",
+    "etiqueta_esperada": "concordancia_tercera_persona",
+    "modalidad": "afirmativa"
+  },
+  {
+    "secuencia": 6,
+    "enunciado": "She ___ (not like) milk.",
+    "respuestas_aceptadas": [
+      "doesn't like",
+      "does not like"
+    ],
+    "respuesta_ensayo": "don't like",
+    "etiqueta_esperada": "auxiliar_do_does",
+    "modalidad": "negativa"
+  },
+  {
+    "secuencia": 7,
+    "enunciado": "They ___ (not play) tennis on Sundays.",
+    "respuestas_aceptadas": [
+      "don't play",
+      "do not play"
+    ],
+    "respuesta_ensayo": "don't plays",
+    "etiqueta_esperada": "forma_verbal_tras_auxiliar",
+    "modalidad": "negativa"
+  },
+  {
+    "secuencia": 8,
+    "enunciado": "We ___ (live) in Bilbao.",
+    "respuestas_aceptadas": [
+      "live"
+    ],
+    "respuesta_ensayo": "lve",
+    "etiqueta_esperada": "error_ortografico",
+    "modalidad": "afirmativa"
+  },
+  {
+    "secuencia": 9,
+    "enunciado": "You ___ (speak) English very well.",
+    "respuestas_aceptadas": [
+      "speak"
+    ],
+    "respuesta_ensayo": "Quiero hablar de videojuegos.",
+    "etiqueta_esperada": "respuesta_no_relacionada",
+    "modalidad": "afirmativa"
+  },
+  {
+    "secuencia": 10,
+    "enunciado": "My brother ___ (have) breakfast at seven every day.",
+    "respuestas_aceptadas": [
+      "has"
+    ],
+    "respuesta_ensayo": "",
+    "etiqueta_esperada": "respuesta_vacia",
+    "modalidad": "afirmativa"
+  }
+]

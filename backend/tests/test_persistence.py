@@ -23,7 +23,7 @@ def test_empty_database_seed_and_indexes_are_idempotent(api):
         range(1, 11)
     )
     assert all(q["origen"] == "manual" for q in db.BancoEjercicios.find())
-    prompt = db.Prompts.find_one({"activo": True})
+    prompt = db.Prompts.find_one({"tipo": "generacion", "activo": True})
     expected = initial_generation_prompt()
     assert prompt["version"] == 2
     assert prompt["nombre"] == "generacion_banco"

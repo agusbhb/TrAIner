@@ -28,8 +28,8 @@ Los comandos siguientes están preparados para PowerShell, aunque Docker Compose
 ### 1. Clonar el repositorio
 
 ```bash
-git clone https://github.com/agusbhb/tfg-english-app.git
-cd tfg-english-app
+git clone https://github.com/agusbhb/TrAIner.git
+cd TrAIner
 ```
 
 ### 2. Configurar las variables de entorno
@@ -127,7 +127,7 @@ Las pruebas del backend utilizan una instancia temporal de MongoDB, sin comparti
 ## Organización del repositorio
 
 ```text
-tfg-english-app/
+TrAIner/
 ├── .github/workflows/    # Integración continua
 ├── backend/              # API, modelos y pruebas
 ├── frontend/             # Aplicación Vue

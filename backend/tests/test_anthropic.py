@@ -59,7 +59,7 @@ def body(settings):
 
 
 def test_one_request_tls_headers_schema_and_metrics(settings, generation, monkeypatch):
-    from app import anthropic
+    from app import anthropic_client
 
     original = httpx.AsyncClient
     clients = []
@@ -73,7 +73,7 @@ def test_one_request_tls_headers_schema_and_metrics(settings, generation, monkey
         clients.append(kwargs)
         return original(**kwargs)
 
-    monkeypatch.setattr(anthropic.httpx, "AsyncClient", client)
+    monkeypatch.setattr(anthropic_client.httpx, "AsyncClient", client)
 
     def handler(request):
         calls.append(request)
@@ -85,6 +85,7 @@ def test_one_request_tls_headers_schema_and_metrics(settings, generation, monkey
         assert sent["model"] == settings.anthropic_model
         assert sent["max_tokens"] == settings.anthropic_max_tokens
         assert sent["stream"] is False
+        assert "system" not in sent
         assert sent["messages"] == [{"role": "user", "content": generation.prompt}]
         assert sent["output_config"]["format"] == {
             "type": "json_schema",
