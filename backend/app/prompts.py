@@ -10,7 +10,11 @@ from pydantic import Field
 from app.bank_contracts import (
     MODALITIES,
     ContentKey,
+    ContextualModalBankQuestion,
+    ContextualModalGenerationOutput,
+    GeneratedBankQuestion,
     GenerationOutput,
+    ModalBankQuestion,
     ModalGenerationOutput,
     PositiveInt,
     TopicCode,
@@ -27,6 +31,7 @@ GENERATION_VARIABLES_BY_VERSION = {
     2: GENERATION_VARIABLES,
     3: GENERATION_VARIABLES | {"ejemplos_pedagogicos", "enunciados_excluidos"},
     4: GENERATION_VARIABLES | {"ejemplos_pedagogicos", "enunciados_excluidos", "distribucion"},
+    5: GENERATION_VARIABLES | {"ejemplos_pedagogicos", "enunciados_excluidos", "distribucion"},
 }
 
 
@@ -140,9 +145,9 @@ def render_generation_prompt(
 def validate_generation_output(
     payload: object, parameters: GenerationParameters
 ) -> GenerationOutput:
-    output = (
-        ModalGenerationOutput if parameters.distribucion is not None else GenerationOutput
-    ).model_validate(payload)
+    output = generation_output_type(parameters).model_validate(
+        payload, context=parameters.model_dump()
+    )
     if len(output.preguntas) != parameters.cantidad:
         raise ValueError("El lote no contiene la cantidad solicitada")
     if parameters.distribucion is not None and (
@@ -156,9 +161,25 @@ def validate_generation_output(
 
 
 def generation_output_schema(parameters):
-    return (
-        ModalGenerationOutput if parameters.distribucion is not None else GenerationOutput
-    ).model_json_schema()
+    return generation_output_type(parameters).model_json_schema()
+
+
+def generation_output_type(parameters):
+    if parameters.distribucion is None:
+        return GenerationOutput
+    if (parameters.codigo_tema, parameters.nivel_mcer) == ("present-simple", "A1"):
+        return ModalGenerationOutput
+    return ContextualModalGenerationOutput
+
+
+def validate_generated_question(raw, parameters):
+    if parameters.distribucion is None:
+        model = GeneratedBankQuestion
+    elif (parameters.codigo_tema, parameters.nivel_mcer) == ("present-simple", "A1"):
+        model = ModalBankQuestion
+    else:
+        model = ContextualModalBankQuestion
+    return model.model_validate(raw, context=parameters.model_dump())
 
 
 def validate_generation_envelope(payload):

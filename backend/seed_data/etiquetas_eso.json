@@ -1,0 +1,326 @@
+[
+  {
+    "_id": "740000000000000000000001",
+    "codigo": "anterioridad_pasada",
+    "nombre": "Relación temporal pasada",
+    "ambito": "especifico",
+    "descripcion": "La respuesta no respeta la anterioridad explícita respecto a otra acción pasada. No elegir por una preferencia estilística si el contexto no delimita el tiempo.",
+    "feedback_teorico": "El Past Perfect sitúa una acción antes de otra referencia pasada: had más participio.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000002",
+    "codigo": "auxiliar_be_pasado",
+    "nombre": "Auxiliar be en pasado",
+    "ambito": "especifico",
+    "descripcion": "La elección de was/were no corresponde al sujeto, o se usa presente en el continuo pasado. Priorizar si también falla -ing.",
+    "feedback_teorico": "En pasado usa was con I/he/she/it y were con you/we/they; en el continuo añade -ing.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000003",
+    "codigo": "auxiliar_be_presente",
+    "nombre": "Auxiliar be en presente",
+    "ambito": "especifico",
+    "descripcion": "Falta o no concuerda am/is/are con el sujeto. Priorizar sobre -ing si ambos fallan. No usar para la concordancia existencial there is/are.",
+    "feedback_teorico": "Usa am con I, is con he/she/it y are con you/we/they; en el continuo añade el verbo en -ing.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000004",
+    "codigo": "auxiliar_did",
+    "nombre": "Auxiliar did",
+    "ambito": "especifico",
+    "descripcion": "Se omite o sustituye did/didn't en una pregunta o negativa de Past Simple. Priorizar si también falla el verbo base.",
+    "feedback_teorico": "En preguntas y negativas de Past Simple usa did o didn't/did not para todas las personas.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000005",
+    "codigo": "auxiliar_had",
+    "nombre": "Auxiliar had",
+    "ambito": "especifico",
+    "descripcion": "Se omite had o se sustituye por have/has u otra forma cuando la acción anterior exige Past Perfect. Priorizar si también falla el participio.",
+    "feedback_teorico": "El Past Perfect utiliza had para todas las personas, seguido de participio.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000006",
+    "codigo": "auxiliar_have_has_perfecto",
+    "nombre": "Have/has auxiliar del perfecto",
+    "ambito": "especifico",
+    "descripcion": "Se elige u omite have/has incorrectamente según el sujeto. Priorizar sobre el participio si ambos fallan.",
+    "feedback_teorico": "En Present Perfect usa have con I/you/we/they y has con he/she/it, seguidos de participio.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000007",
+    "codigo": "auxiliar_pasiva",
+    "nombre": "Auxiliar be en pasiva",
+    "ambito": "especifico",
+    "descripcion": "Falta be o no concuerda con el sujeto en la pasiva. Si solo falla el tiempo y no la concordancia, usar tiempo_pasiva.",
+    "feedback_teorico": "La pasiva se construye con be más participio; be debe concordar con el sujeto.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000008",
+    "codigo": "clausula_if_pasado",
+    "nombre": "Pasado en condición hipotética",
+    "ambito": "especifico",
+    "descripcion": "El hueco del alumno usa un tiempo distinto del pasado en el if del Second Conditional. No atribuir una cláusula ya fijada ni rechazar was si también es admisible.",
+    "feedback_teorico": "En el Second Conditional usa if más Past Simple y would más verbo base en la consecuencia.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000009",
+    "codigo": "clausula_if_presente",
+    "nombre": "Presente en la condición posible",
+    "ambito": "especifico",
+    "descripcion": "El hueco del alumno usa un tiempo distinto al presente en la cláusula if del First Conditional. No atribuir el if ya fijado.",
+    "feedback_teorico": "En el First Conditional usa if más Present Simple; la consecuencia suele llevar will más verbo base.",
+    "activo": true
+  },
+  {
+    "_id": "74000000000000000000000a",
+    "codigo": "comparacion_irregular",
+    "nombre": "Comparación irregular",
+    "ambito": "especifico",
+    "descripcion": "Se regulariza indebidamente un adjetivo con comparación irregular o se confunden sus formas.",
+    "feedback_teorico": "Good forma better/best y bad forma worse/worst.",
+    "activo": true
+  },
+  {
+    "_id": "74000000000000000000000b",
+    "codigo": "concordancia_there_be",
+    "nombre": "Concordancia de there is/are",
+    "ambito": "especifico",
+    "descripcion": "La forma de be no corresponde al singular/plural de la entidad cuya existencia se expresa.",
+    "feedback_teorico": "Usa there is con un nombre singular y there are con nombres plurales.",
+    "activo": true
+  },
+  {
+    "_id": "74000000000000000000000c",
+    "codigo": "construccion_going_to",
+    "nombre": "Construcción going to",
+    "ambito": "especifico",
+    "descripcion": "Error en be, going to o verbo base dentro del futuro exigido con going to.",
+    "feedback_teorico": "Usa am/is/are going to más el verbo base; para negar coloca not después de be.",
+    "activo": true
+  },
+  {
+    "_id": "74000000000000000000000d",
+    "codigo": "construccion_will",
+    "nombre": "Construcción con will",
+    "ambito": "especifico",
+    "descripcion": "Falta will, se flexiona o la forma verbal posterior es incorrecta en la consecuencia o futuro solicitado. Excluye selección contextual cuando la construcción es válida.",
+    "feedback_teorico": "Will no cambia con la persona y va seguido de verbo base. La negativa es will not o won't.",
+    "activo": true
+  },
+  {
+    "_id": "74000000000000000000000e",
+    "codigo": "construccion_would",
+    "nombre": "Construcción con would",
+    "ambito": "especifico",
+    "descripcion": "Falta would o la forma posterior no es base en la consecuencia hipotética solicitada.",
+    "feedback_teorico": "Would no cambia con la persona y va seguido de verbo base; su negativa es would not o wouldn't.",
+    "activo": true
+  },
+  {
+    "_id": "74000000000000000000000f",
+    "codigo": "forma_base_tras_did",
+    "nombre": "Forma base tras did",
+    "ambito": "especifico",
+    "descripcion": "Con did/didn't correcto, se utiliza pasado o participio en vez del verbo base.",
+    "feedback_teorico": "Después de did, didn't o did not utiliza la forma base: did go, no did went.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000010",
+    "codigo": "forma_base_tras_modal",
+    "nombre": "Forma base tras modal",
+    "ambito": "especifico",
+    "descripcion": "Tras un modal correcto o have/has to correcto, se flexiona el verbo o se añade to indebidamente después de can/must/should/will/would. Priorizar elección del modal si también falla.",
+    "feedback_teorico": "Después de can, must, should, will o would usa el verbo base sin to. Después de have/has to también va la forma base.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000011",
+    "codigo": "formacion_comparativo",
+    "nombre": "Formación del comparativo",
+    "ambito": "especifico",
+    "descripcion": "La comparación de dos elementos usa mal -er/more o emplea superlativo. Excluye formas irregulares y errores exclusivos de than.",
+    "feedback_teorico": "Usa -er con muchos adjetivos cortos y more con los largos; no combines more con -er.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000012",
+    "codigo": "formacion_ing",
+    "nombre": "Formación de -ing",
+    "ambito": "especifico",
+    "descripcion": "Con auxiliar correcto, la forma -ing falta o se forma con una regla incorrecta. Una errata accidental sin patrón gramatical corresponde a error_ortografico.",
+    "feedback_teorico": "Añade -ing al verbo: work → working; write → writing; run → running.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000013",
+    "codigo": "formacion_participio",
+    "nombre": "Formación del participio",
+    "ambito": "especifico",
+    "descripcion": "Con auxiliares correctos, el verbo exige participio pero se usa base, pasado u otra flexión. No usar para una selección incorrecta del auxiliar.",
+    "feedback_teorico": "El perfecto y la pasiva requieren participio: regulares en -ed e irregulares como seen, eaten, written o built.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000014",
+    "codigo": "formacion_superlativo",
+    "nombre": "Formación del superlativo",
+    "ambito": "especifico",
+    "descripcion": "La comparación dentro de un grupo usa mal -est/most o emplea comparativo. Excluye irregulares y omisión exclusiva de the.",
+    "feedback_teorico": "Usa -est con muchos adjetivos cortos y most con los largos para señalar el máximo dentro de un grupo.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000015",
+    "codigo": "marcadores_perfecto",
+    "nombre": "Marcadores del perfecto",
+    "ambito": "especifico",
+    "descripcion": "El alumno elige mal un marcador temporal en un hueco que lo evalúa; no atribuir marcadores ya dados por el enunciado.",
+    "feedback_teorico": "Ever pregunta por experiencias; yet suele ir en preguntas y negativas; for indica duración y since el inicio.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000016",
+    "codigo": "negacion_con_be",
+    "nombre": "Negación con be",
+    "ambito": "especifico",
+    "descripcion": "Falta not o se construye mal la negación de be. Si solo falla persona/número/tiempo, usar la etiqueta del auxiliar; apóstrofo accidental corresponde a ortografía.",
+    "feedback_teorico": "Coloca not después de be: is not/isn't, are not/aren't, was not/wasn't y were not/weren't. Con I en presente: am not.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000017",
+    "codigo": "negacion_modal",
+    "nombre": "Negación del modal",
+    "ambito": "especifico",
+    "descripcion": "Falta negación o está mal formada la construcción modal negativa. Si el problema es confundir prohibición y ausencia de obligación usar obligacion_prohibicion cuando esté disponible.",
+    "feedback_teorico": "Las formas negativas incluyen cannot/can't, must not/mustn't y should not/shouldn't; el verbo siguiente va en forma base.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000018",
+    "codigo": "obligacion_prohibicion",
+    "nombre": "Prohibición frente a no obligación",
+    "ambito": "especifico",
+    "descripcion": "Se confunden mustn't y don't/doesn't have to, cambiando prohibición por opcionalidad o a la inversa.",
+    "feedback_teorico": "Mustn't significa que algo está prohibido; don't have to significa que no es obligatorio.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000019",
+    "codigo": "orden_interrogativo_be",
+    "nombre": "Orden de pregunta con be",
+    "ambito": "especifico",
+    "descripcion": "La inserción del alumno altera el orden auxiliar be + sujeto. No clasificar como error del alumno el orden ya fijado por el enunciado.",
+    "feedback_teorico": "En preguntas, be va delante del sujeto; la partícula interrogativa, si existe, va primero.",
+    "activo": true
+  },
+  {
+    "_id": "74000000000000000000001a",
+    "codigo": "orden_interrogativo_modal",
+    "nombre": "Orden de pregunta con modal",
+    "ambito": "especifico",
+    "descripcion": "El alumno inserta un orden incorrecto de modal y sujeto; no atribuirle el orden fijado por el ejercicio.",
+    "feedback_teorico": "En preguntas con can, must o should, coloca el modal antes del sujeto y después el verbo base.",
+    "activo": true
+  },
+  {
+    "_id": "74000000000000000000001b",
+    "codigo": "pasado_irregular",
+    "nombre": "Pasado irregular",
+    "ambito": "especifico",
+    "descripcion": "Se sustituye la forma irregular de pasado por una regularización o por presente/participio. No usar para did incorrecto.",
+    "feedback_teorico": "Los verbos irregulares tienen formas propias: go → went, eat → ate, see → saw.",
+    "activo": true
+  },
+  {
+    "_id": "74000000000000000000001c",
+    "codigo": "pasado_regular",
+    "nombre": "Pasado regular",
+    "ambito": "especifico",
+    "descripcion": "Se aplica de forma incorrecta la formación regular -ed, -d o consonante+y → -ied en una afirmativa de pasado.",
+    "feedback_teorico": "Los verbos regulares forman el pasado con -ed; después de e se añade -d y consonante+y suele cambiar a -ied.",
+    "activo": true
+  },
+  {
+    "_id": "74000000000000000000001d",
+    "codigo": "pronombre_reportado",
+    "nombre": "Pronombre en estilo indirecto",
+    "ambito": "especifico",
+    "descripcion": "El pronombre del hueco no corresponde al hablante o destinatario explícitos; no atribuir cambios ya fijados.",
+    "feedback_teorico": "En estilo indirecto adapta los pronombres a quién habló, a quién se dirigía y quién lo cuenta.",
+    "activo": true
+  },
+  {
+    "_id": "74000000000000000000001e",
+    "codigo": "referencia_temporal_reportada",
+    "nombre": "Referencia temporal reportada",
+    "ambito": "especifico",
+    "descripcion": "El marcador del hueco no conserva la referencia temporal explícita del mensaje original al contarlo después.",
+    "feedback_teorico": "Al contarlo después, today puede pasar a that day y tomorrow a the next day; depende del momento desde el que se informa.",
+    "activo": true
+  },
+  {
+    "_id": "74000000000000000000001f",
+    "codigo": "say_tell",
+    "nombre": "Say y tell",
+    "ambito": "especifico",
+    "descripcion": "Se usa say ante un objeto personal directo o tell sin el objeto requerido, o se confunden sus formas pasadas.",
+    "feedback_teorico": "Usa said that sin objeto personal inmediato, o told más persona: told me that.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000020",
+    "codigo": "seleccion_futuro",
+    "nombre": "Selección de estructura futura",
+    "ambito": "especifico",
+    "descripcion": "Se usa una construcción válida distinta de la explícitamente exigida por la pista. No afirmar que will/going to son incorrectos solo por un matiz contextual ambiguo.",
+    "feedback_teorico": "Will puede expresar decisiones espontáneas y predicciones; going to, planes e intenciones. Sigue la estructura pedida por la pista.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000021",
+    "codigo": "seleccion_modal",
+    "nombre": "Selección del modal",
+    "ambito": "especifico",
+    "descripcion": "Se elige un modal distinto del exigido por la pista y el significado claro. No penalizar alternativas semánticas válidas no delimitadas.",
+    "feedback_teorico": "Must/have to expresan obligación; should expresa consejo. La pista y el contexto delimitan qué construcción practicar.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000022",
+    "codigo": "tiempo_pasiva",
+    "nombre": "Tiempo verbal de la pasiva",
+    "ambito": "especifico",
+    "descripcion": "La forma de be no conserva el tiempo explícitamente pedido para la pasiva. Priorizar este error frente al participio si ambos fallan.",
+    "feedback_teorico": "Para pasiva presente usa am/is/are; para pasado usa was/were, siempre más participio.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000023",
+    "codigo": "tiempo_reportado",
+    "nombre": "Tiempo en estilo indirecto",
+    "ambito": "especifico",
+    "descripcion": "La transformación verbal no respeta la perspectiva y el backshift exigidos por la pista. No aplicar cambios automáticos cuando el contexto admita mantener el tiempo.",
+    "feedback_teorico": "Al informar desde una perspectiva posterior, is/are pueden pasar a was/were y will a would cuando el contexto o la pista lo requieran.",
+    "activo": true
+  },
+  {
+    "_id": "740000000000000000000024",
+    "codigo": "uso_than_the",
+    "nombre": "Than y the en comparaciones",
+    "ambito": "especifico",
+    "descripcion": "El error insertado afecta exclusivamente a than o the. No asignar si esos elementos ya vienen fijados fuera del hueco.",
+    "feedback_teorico": "El comparativo suele llevar than; el superlativo de un grupo suele llevar the delante.",
+    "activo": true
+  }
+]

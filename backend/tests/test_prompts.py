@@ -62,7 +62,7 @@ def test_variables_must_match_the_declared_version(version):
 
 def test_unknown_template_version_requires_an_explicit_contract():
     prompt = initial_generation_prompt()
-    prompt.version = 5
+    prompt.version = 6
     with pytest.raises(ValueError, match="no soportada"):
         validate_generation_template(prompt)
 
@@ -96,7 +96,7 @@ def test_sheet_is_versioned_hashed_and_does_not_assign_school_year(parameters):
 
 @pytest.mark.parametrize(
     "topic,level,version",
-    [("past-simple", "A1", 1), ("present-simple", "B2", 1), ("present-simple", "A1", 3)],
+    [("past-simple", "B2", 1), ("present-simple", "B2", 1), ("present-simple", "A1", 3)],
 )
 def test_unknown_sheet_has_no_fallback(topic, level, version):
     content_key = ContentKey(codigo_tema=topic, nivel_mcer=level, version=version)

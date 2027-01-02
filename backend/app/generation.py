@@ -8,10 +8,8 @@ from pydantic import ValidationError
 
 from app.bank_contracts import (
     MODALITIES,
-    GeneratedBankQuestion,
     GenerationOutput,
     GenerationReference,
-    ModalBankQuestion,
     modality_counts,
     modality_distribution,
 )
@@ -23,6 +21,7 @@ from app.prompts import (
     generation_output_schema,
     load_generation_prompt,
     render_generation_prompt,
+    validate_generated_question,
     validate_generation_envelope,
 )
 
@@ -132,8 +131,11 @@ async def prepare_generation_context(
     if sheet.referencia != bank.ficha:
         raise ValueError("La ficha instalada no coincide con la referencia del banco")
     prompt = await load_generation_prompt(database, catalog.id)
+    legacy_topic = (bank.codigo_tema, bank.nivel_mcer_objetivo) == ("present-simple", "A1")
+    if not legacy_topic and prompt.version < 5:
+        raise ValueError("Los nuevos temas requieren la plantilla contextual v5")
     if prompt.version >= 4:
-        if bank.ficha.version != 2:
+        if legacy_topic and bank.ficha.version != 2:
             raise ValueError("El prompt v4 requiere la ficha educativa v2")
         parameters = parameters.model_copy(
             update={
@@ -230,13 +232,12 @@ def _record_provider_failure(round_, error):
     round_["error_codigo"] = "proveedor_error"
 
 
-def _validate_questions(payload, distribution):
+def _validate_questions(payload, parameters):
     valid = []
     rejected = []
-    question_type = ModalBankQuestion if distribution is not None else GeneratedBankQuestion
     for index, raw in enumerate(payload["preguntas"]):
         try:
-            valid.append((index, question_type.model_validate(raw)))
+            valid.append((index, validate_generated_question(raw, parameters)))
         except ValidationError as error:
             rejected.append(
                 {
@@ -268,7 +269,9 @@ def _select_candidates(result, valid, used, quantity):
     return combined, duplicates, overflow
 
 
-async def _accept_round(database, bank, result, parameters, response, round_, quantity):
+async def _accept_round(
+    database, bank, result, parameters, response, round_, quantity, extra_exclusions=()
+):
     result.responses.append(response)
     round_.update(
         {
@@ -280,12 +283,14 @@ async def _accept_round(database, bank, result, parameters, response, round_, qu
     if isinstance(raw_questions, list):
         round_["recibidas"] = len(raw_questions)
     payload = validate_generation_envelope(response.payload)
-    valid, rejected = _validate_questions(payload, parameters.distribucion)
+    valid, rejected = _validate_questions(payload, parameters)
     # Releer el banco para excluir también publicaciones concurrentes.
     current = await database.BancoEjercicios.find({"banco_id": bank.id}, {"enunciado": 1}).to_list()
-    used = {sentence_key(q.enunciado) for q in result.questions} | {
-        sentence_key(q["enunciado"]) for q in current
-    }
+    used = (
+        {sentence_key(q.enunciado) for q in result.questions}
+        | {sentence_key(q["enunciado"]) for q in current}
+        | {sentence_key(text) for text in extra_exclusions}
+    )
     combined, duplicates, overflow = _select_candidates(result, valid, used, quantity)
     result.questions = (
         await filter_bank_duplicates(database, bank.id, GenerationOutput(preguntas=combined))
@@ -327,9 +332,18 @@ async def collect_generation_batch(
     before_call=None,
     progress=None,
     round_offset=0,
+    extra_exclusions=(),
 ):
     """Acumular solo candidatas nuevas. No abre transacciones ni escribe en MongoDB."""
     result = progress if progress is not None else GenerationBatch(quantity)
+    extra_exclusions = tuple(extra_exclusions)
+    if extra_exclusions:
+        excluded = {sentence_key(text) for text in extra_exclusions}
+        result.questions = [
+            question
+            for question in result.questions
+            if sentence_key(question.enunciado) not in excluded
+        ]
     for _ in range(max_rounds):
         remaining = quantity - len(result.questions)
         if remaining == 0:
@@ -340,7 +354,7 @@ async def collect_generation_batch(
             provider.model,
             remaining,
             generation_id,
-            [q.enunciado for q in result.questions],
+            [q.enunciado for q in result.questions] + list(extra_exclusions),
             _pending_distribution(result),
         )
         if result.trace is None:
@@ -365,5 +379,7 @@ async def collect_generation_batch(
         except Exception as error:
             _record_provider_failure(round_, error)
             raise
-        await _accept_round(database, bank, result, parameters, response, round_, quantity)
+        await _accept_round(
+            database, bank, result, parameters, response, round_, quantity, extra_exclusions
+        )
     return result

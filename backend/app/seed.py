@@ -58,6 +58,7 @@ def initial_generation_prompt(version: int = 2) -> PromptDocument:
         2: ("720000000000000000000004", datetime(2026, 11, 14, tzinfo=UTC)),
         3: ("720000000000000000000005", datetime(2026, 11, 18, tzinfo=UTC)),
         4: ("720000000000000000000006", datetime(2026, 11, 22, tzinfo=UTC)),
+        5: ("720000000000000000000008", datetime(2026, 12, 31, tzinfo=UTC)),
     }
     identifier, created = metadata[version]
     source = (

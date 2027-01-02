@@ -1,0 +1,672 @@
+{
+  "present-continuous": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "Lena ___ (write) a postcard right now.",
+      "respuesta_principal": "is writing",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "is writing"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "write",
+        "is write"
+      ]
+    },
+    {
+      "modalidad": "negativa",
+      "enunciado": "The twins ___ (not run) in the park now.",
+      "respuesta_principal": "aren't running",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "aren't running",
+          "are not running"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "isn't running",
+        "don't run"
+      ]
+    },
+    {
+      "modalidad": "interrogativa",
+      "enunciado": "What ___ your cousin doing right now?",
+      "respuesta_principal": "is",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "is"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "does",
+        "do"
+      ]
+    }
+  ],
+  "there-is-there-are": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "There ___ (be) a blue notebook on the desk.",
+      "respuesta_principal": "is",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "is"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "are",
+        "am"
+      ]
+    },
+    {
+      "modalidad": "negativa",
+      "enunciado": "There ___ (not be) any cups on the shelf.",
+      "respuesta_principal": "aren't",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "aren't",
+          "are not"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "isn't",
+        "am not"
+      ]
+    },
+    {
+      "modalidad": "interrogativa",
+      "enunciado": "___ there a library near your home?",
+      "respuesta_principal": "Is",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "Is"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "Are",
+        "Am"
+      ]
+    }
+  ],
+  "can-cant": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "Nora ___ (can / swim) very well.",
+      "respuesta_principal": "can swim",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "can swim"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "cans swim",
+        "can swims"
+      ]
+    },
+    {
+      "modalidad": "negativa",
+      "enunciado": "The baby ___ (not can / walk) yet.",
+      "respuesta_principal": "can't walk",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "can't walk",
+          "cannot walk"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "can walks",
+        "can't walks"
+      ]
+    },
+    {
+      "modalidad": "interrogativa",
+      "enunciado": "___ your sister ride a bike?",
+      "respuesta_principal": "Can",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "Can"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "Does",
+        "Is"
+      ]
+    }
+  ],
+  "past-simple": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "Our neighbours ___ (visit) the museum yesterday.",
+      "respuesta_principal": "visited",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "visited"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "visit",
+        "visiting"
+      ]
+    },
+    {
+      "modalidad": "negativa",
+      "enunciado": "Mila ___ (not eat) pizza last night.",
+      "respuesta_principal": "didn't eat",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "didn't eat",
+          "did not eat"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "doesn't eat",
+        "didn't ate"
+      ]
+    },
+    {
+      "modalidad": "interrogativa",
+      "enunciado": "Where ___ your parents go last Saturday?",
+      "respuesta_principal": "did",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "did"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "do",
+        "does"
+      ]
+    }
+  ],
+  "past-continuous": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "At six yesterday, Sofia ___ (read) a comic.",
+      "respuesta_principal": "was reading",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "was reading"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "were reading",
+        "was read"
+      ]
+    },
+    {
+      "modalidad": "negativa",
+      "enunciado": "At midnight, the children ___ (not sleep).",
+      "respuesta_principal": "weren't sleeping",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "weren't sleeping",
+          "were not sleeping"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "wasn't sleeping",
+        "didn't sleeping"
+      ]
+    },
+    {
+      "modalidad": "interrogativa",
+      "enunciado": "What ___ Leo doing at nine last night?",
+      "respuesta_principal": "was",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "was"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "were",
+        "did"
+      ]
+    }
+  ],
+  "comparatives-superlatives": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "A giraffe is ___ (tall; comparative) than a horse.",
+      "respuesta_principal": "taller",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "taller"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "tallest",
+        "tall"
+      ]
+    },
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "This is the ___ (expensive; superlative) ticket in the shop.",
+      "respuesta_principal": "most expensive",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "most expensive"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "more expensive",
+        "expensive"
+      ]
+    },
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "Her result is ___ (good; comparative) than mine.",
+      "respuesta_principal": "better",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "better"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "best",
+        "good"
+      ]
+    }
+  ],
+  "future-will-going-to": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "The phone is ringing. I ___ (answer; use will) it.",
+      "respuesta_principal": "will answer",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "will answer"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "will answers",
+        "am answer"
+      ]
+    },
+    {
+      "modalidad": "negativa",
+      "enunciado": "We have other plans. We ___ (not travel; use going to) tomorrow.",
+      "respuesta_principal": "aren't going to travel",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "aren't going to travel",
+          "are not going to travel"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "isn't going to travel",
+        "aren't going travel"
+      ]
+    },
+    {
+      "modalidad": "interrogativa",
+      "enunciado": "___ you going to visit the zoo tomorrow?",
+      "respuesta_principal": "Are",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "Are"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "Is",
+        "Will"
+      ]
+    }
+  ],
+  "present-perfect": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "I ___ (see; Present Perfect) that film before.",
+      "respuesta_principal": "have seen",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "have seen"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "has seen",
+        "have saw"
+      ]
+    },
+    {
+      "modalidad": "negativa",
+      "enunciado": "Amir ___ (not finish; Present Perfect) his homework yet.",
+      "respuesta_principal": "hasn't finished",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "hasn't finished",
+          "has not finished"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "haven't finished",
+        "hasn't finish"
+      ]
+    },
+    {
+      "modalidad": "interrogativa",
+      "enunciado": "___ you ever eaten mango?",
+      "respuesta_principal": "Have",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "Have"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "Has",
+        "Did"
+      ]
+    }
+  ],
+  "first-conditional": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "If it rains tomorrow, we ___ (stay) at home.",
+      "respuesta_principal": "will stay",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "will stay"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "would stay",
+        "will stays"
+      ]
+    },
+    {
+      "modalidad": "negativa",
+      "enunciado": "If the bus is late, I ___ (not arrive) on time.",
+      "respuesta_principal": "won't arrive",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "won't arrive",
+          "will not arrive"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "wouldn't arrive",
+        "won't arrives"
+      ]
+    },
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "She ___ (call) you if she finishes early.",
+      "respuesta_principal": "will call",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "will call"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "would call",
+        "will calls"
+      ]
+    }
+  ],
+  "modal-verbs": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "At this school, pupils ___ (wear; use must) a uniform.",
+      "respuesta_principal": "must wear",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "must wear"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "must wears",
+        "must to wear"
+      ]
+    },
+    {
+      "modalidad": "negativa",
+      "enunciado": "The visit is optional. You ___ (not come; use have to).",
+      "respuesta_principal": "don't have to come",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "don't have to come",
+          "do not have to come"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "mustn't come",
+        "don't has to come"
+      ]
+    },
+    {
+      "modalidad": "interrogativa",
+      "enunciado": "___ she have to bring a notebook?",
+      "respuesta_principal": "Does",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "Does"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "Do",
+        "Is"
+      ]
+    }
+  ],
+  "past-perfect": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "By the time the guests arrived, Ana ___ (cook; Past Perfect) dinner.",
+      "respuesta_principal": "had cooked",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "had cooked"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "has cooked",
+        "had cook"
+      ]
+    },
+    {
+      "modalidad": "negativa",
+      "enunciado": "He ___ (not eat; Past Perfect) before the lesson started.",
+      "respuesta_principal": "hadn't eaten",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "hadn't eaten",
+          "had not eaten"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "hasn't eaten",
+        "hadn't ate"
+      ]
+    },
+    {
+      "modalidad": "interrogativa",
+      "enunciado": "___ they left before you arrived?",
+      "respuesta_principal": "Had",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "Had"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "Have",
+        "Did"
+      ]
+    }
+  ],
+  "second-conditional": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "If I had a garden, I ___ (grow) tomatoes.",
+      "respuesta_principal": "would grow",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "would grow"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "will grow",
+        "would grows"
+      ]
+    },
+    {
+      "modalidad": "negativa",
+      "enunciado": "If she had a bike, she ___ (not take) the bus.",
+      "respuesta_principal": "wouldn't take",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "wouldn't take",
+          "would not take"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "won't take",
+        "wouldn't took"
+      ]
+    },
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "He ___ (help) us if he had more time.",
+      "respuesta_principal": "would help",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "would help"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "will help",
+        "would helps"
+      ]
+    }
+  ],
+  "passive-voice": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "These desks ___ (clean; passive, present) every afternoon.",
+      "respuesta_principal": "are cleaned",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "are cleaned"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "is cleaned",
+        "are clean"
+      ]
+    },
+    {
+      "modalidad": "negativa",
+      "enunciado": "The bridge ___ (not build; passive, past) in 1990.",
+      "respuesta_principal": "wasn't built",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "wasn't built",
+          "was not built"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "weren't built",
+        "wasn't build"
+      ]
+    },
+    {
+      "modalidad": "interrogativa",
+      "enunciado": "___ these shoes made here every year?",
+      "respuesta_principal": "Are",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "Are"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "Is",
+        "Was"
+      ]
+    }
+  ],
+  "reported-speech": [
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "On Monday, Mia said, 'I am tired.' On Tuesday we reported: Mia said she ___ (be; backshift) tired.",
+      "respuesta_principal": "was",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "was"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "is",
+        "were"
+      ]
+    },
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "Yesterday Leo spoke to me: 'I like this game.' Later I reported: Leo ___ (say or tell; past, with object) me that he liked the game.",
+      "respuesta_principal": "told",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "told"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "said",
+        "tell"
+      ]
+    },
+    {
+      "modalidad": "afirmativa",
+      "enunciado": "On Monday, Eva said, 'I will call today.' On Tuesday I reported: Eva said she would call ___ (today; later report).",
+      "respuesta_principal": "that day",
+      "solucion": {
+        "respuestas_aceptadas": [
+          "that day"
+        ],
+        "sensible_mayusculas": false
+      },
+      "distractores": [
+        "today",
+        "tomorrow"
+      ]
+    }
+  ]
+}

@@ -17,6 +17,7 @@ frontend/coverage/
 docs/*
 !docs/TFG_DEVLOG.md
 !docs/COPIA_RESTAURACION.md
+!docs/CATALOGO_ESO_INCREMENTO5.md
 AGENTS.md
 .idea/
 docker-tests.log
@@ -24,4 +25,5 @@ SECURITY_BACKLOG.md
 TFG_IDEAS.md
 TFG_INCREMENTO_3.md
 TFG_INCREMENTO_4.md
+TFG_INCREMENTO_5.md
 FEEDBACK_FASE_3.md

@@ -1,0 +1,335 @@
+[
+  {
+    "curso": 1,
+    "codigo": "present-simple",
+    "nombre": "Present Simple",
+    "mcer": "A1",
+    "ficha_version": 2,
+    "cuotas": [
+      70,
+      20,
+      10
+    ],
+    "patrones": null,
+    "etiquetas": [
+      "concordancia_tercera_persona",
+      "auxiliar_do_does",
+      "forma_verbal_tras_auxiliar",
+      "negacion_present_simple",
+      "orden_interrogativo_present_simple",
+      "uso_have_has"
+    ]
+  },
+  {
+    "curso": 1,
+    "codigo": "present-continuous",
+    "nombre": "Present Continuous",
+    "mcer": "A1",
+    "ficha_version": 1,
+    "cuotas": [
+      70,
+      20,
+      10
+    ],
+    "patrones": [
+      "(?:am|is|are) [a-z]+ing",
+      "(?:am not|is not|are not|isn't|aren't) [a-z]+ing",
+      "am|is|are"
+    ],
+    "etiquetas": [
+      "auxiliar_be_presente",
+      "formacion_ing",
+      "negacion_con_be",
+      "orden_interrogativo_be"
+    ]
+  },
+  {
+    "curso": 1,
+    "codigo": "there-is-there-are",
+    "nombre": "There is / There are",
+    "mcer": "A1",
+    "ficha_version": 1,
+    "cuotas": [
+      70,
+      20,
+      10
+    ],
+    "patrones": [
+      "is|are",
+      "is not|are not|isn't|aren't",
+      "is|are"
+    ],
+    "etiquetas": [
+      "concordancia_there_be",
+      "negacion_con_be",
+      "orden_interrogativo_be"
+    ]
+  },
+  {
+    "curso": 1,
+    "codigo": "can-cant",
+    "nombre": "Can / Can't",
+    "mcer": "A1",
+    "ficha_version": 1,
+    "cuotas": [
+      70,
+      20,
+      10
+    ],
+    "patrones": [
+      "can [a-z]+",
+      "(?:cannot|can't) [a-z]+",
+      "can"
+    ],
+    "etiquetas": [
+      "forma_base_tras_modal",
+      "negacion_modal",
+      "orden_interrogativo_modal"
+    ]
+  },
+  {
+    "curso": 2,
+    "codigo": "past-simple",
+    "nombre": "Past Simple",
+    "mcer": "A1",
+    "ficha_version": 1,
+    "cuotas": [
+      70,
+      20,
+      10
+    ],
+    "patrones": [
+      "[a-z]+",
+      "(?:did not|didn't) [a-z]+",
+      "did"
+    ],
+    "etiquetas": [
+      "pasado_regular",
+      "pasado_irregular",
+      "auxiliar_did",
+      "forma_base_tras_did"
+    ]
+  },
+  {
+    "curso": 2,
+    "codigo": "past-continuous",
+    "nombre": "Past Continuous",
+    "mcer": "A2",
+    "ficha_version": 1,
+    "cuotas": [
+      70,
+      20,
+      10
+    ],
+    "patrones": [
+      "(?:was|were) [a-z]+ing",
+      "(?:was not|were not|wasn't|weren't) [a-z]+ing",
+      "was|were"
+    ],
+    "etiquetas": [
+      "auxiliar_be_pasado",
+      "formacion_ing",
+      "negacion_con_be",
+      "orden_interrogativo_be"
+    ]
+  },
+  {
+    "curso": 2,
+    "codigo": "comparatives-superlatives",
+    "nombre": "Comparatives and Superlatives",
+    "mcer": "A2",
+    "ficha_version": 1,
+    "cuotas": [
+      100,
+      0,
+      0
+    ],
+    "patrones": [
+      "(?:more |most )?[a-z]+",
+      null,
+      null
+    ],
+    "etiquetas": [
+      "formacion_comparativo",
+      "formacion_superlativo",
+      "comparacion_irregular",
+      "uso_than_the"
+    ]
+  },
+  {
+    "curso": 2,
+    "codigo": "future-will-going-to",
+    "nombre": "Future: Will / Going to",
+    "mcer": "A2",
+    "ficha_version": 1,
+    "cuotas": [
+      70,
+      20,
+      10
+    ],
+    "patrones": [
+      "(?:will|(?:am|is|are) going to) [a-z]+",
+      "(?:will not|won't|(?:am not|is not|are not|isn't|aren't) going to) [a-z]+",
+      "will|am|is|are"
+    ],
+    "etiquetas": [
+      "construccion_will",
+      "construccion_going_to",
+      "seleccion_futuro"
+    ]
+  },
+  {
+    "curso": 3,
+    "codigo": "present-perfect",
+    "nombre": "Present Perfect",
+    "mcer": "A2",
+    "ficha_version": 1,
+    "cuotas": [
+      70,
+      20,
+      10
+    ],
+    "patrones": [
+      "(?:have|has) [a-z]+",
+      "(?:have not|has not|haven't|hasn't) [a-z]+",
+      "have|has"
+    ],
+    "etiquetas": [
+      "auxiliar_have_has_perfecto",
+      "formacion_participio",
+      "marcadores_perfecto"
+    ]
+  },
+  {
+    "curso": 3,
+    "codigo": "first-conditional",
+    "nombre": "First Conditional",
+    "mcer": "A2",
+    "ficha_version": 1,
+    "cuotas": [
+      70,
+      30,
+      0
+    ],
+    "patrones": [
+      "will [a-z]+",
+      "(?:will not|won't) [a-z]+",
+      null
+    ],
+    "etiquetas": [
+      "clausula_if_presente",
+      "construccion_will"
+    ]
+  },
+  {
+    "curso": 3,
+    "codigo": "modal-verbs",
+    "nombre": "Modal Verbs",
+    "mcer": "A2",
+    "ficha_version": 1,
+    "cuotas": [
+      70,
+      20,
+      10
+    ],
+    "patrones": [
+      "(?:must|should|have to|has to) [a-z]+",
+      "(?:must not|mustn't|should not|shouldn't|do not have to|does not have to|don't have to|doesn't have to) [a-z]+",
+      "must|should|do|does"
+    ],
+    "etiquetas": [
+      "seleccion_modal",
+      "forma_base_tras_modal",
+      "negacion_modal",
+      "obligacion_prohibicion"
+    ]
+  },
+  {
+    "curso": 4,
+    "codigo": "past-perfect",
+    "nombre": "Past Perfect",
+    "mcer": "B1",
+    "ficha_version": 1,
+    "cuotas": [
+      70,
+      20,
+      10
+    ],
+    "patrones": [
+      "had [a-z]+",
+      "(?:had not|hadn't) [a-z]+",
+      "had"
+    ],
+    "etiquetas": [
+      "auxiliar_had",
+      "formacion_participio",
+      "anterioridad_pasada"
+    ]
+  },
+  {
+    "curso": 4,
+    "codigo": "second-conditional",
+    "nombre": "Second Conditional",
+    "mcer": "B1",
+    "ficha_version": 1,
+    "cuotas": [
+      70,
+      30,
+      0
+    ],
+    "patrones": [
+      "would [a-z]+",
+      "(?:would not|wouldn't) [a-z]+",
+      null
+    ],
+    "etiquetas": [
+      "clausula_if_pasado",
+      "construccion_would"
+    ]
+  },
+  {
+    "curso": 4,
+    "codigo": "passive-voice",
+    "nombre": "Passive Voice",
+    "mcer": "B1",
+    "ficha_version": 1,
+    "cuotas": [
+      70,
+      20,
+      10
+    ],
+    "patrones": [
+      "(?:am|is|are|was|were) [a-z]+",
+      "(?:am not|is not|are not|was not|were not|isn't|aren't|wasn't|weren't) [a-z]+",
+      "am|is|are|was|were"
+    ],
+    "etiquetas": [
+      "auxiliar_pasiva",
+      "formacion_participio",
+      "tiempo_pasiva"
+    ]
+  },
+  {
+    "curso": 4,
+    "codigo": "reported-speech",
+    "nombre": "Reported Speech",
+    "mcer": "B1",
+    "ficha_version": 1,
+    "cuotas": [
+      100,
+      0,
+      0
+    ],
+    "patrones": [
+      "[a-z]+(?: [a-z]+){0,3}",
+      null,
+      null
+    ],
+    "etiquetas": [
+      "tiempo_reportado",
+      "pronombre_reportado",
+      "referencia_temporal_reportada",
+      "say_tell"
+    ]
+  }
+]

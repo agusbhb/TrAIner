@@ -67,7 +67,7 @@ async def activate(database, version, update_text=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", type=int, choices=(1, 2, 3, 4), required=True)
+    parser.add_argument("--version", type=int, choices=(1, 2, 3, 4, 5), required=True)
     parser.add_argument(
         "--actualizar-texto",
         action="store_true",

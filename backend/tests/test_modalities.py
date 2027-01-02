@@ -133,7 +133,7 @@ def test_explicit_v4_refresh_preserves_previous_versions_and_updates_sheet_refer
 def test_distribution_is_configured_per_topic_and_level(monkeypatch):
     from app.bank_contracts import MODALITY_WEIGHTS
 
-    for topic, level in [("past-simple", "A1"), ("present-simple", "A2")]:
+    for topic, level in [("past-simple", "B2"), ("present-simple", "A2")]:
         with pytest.raises(ValueError, match="configurada"):
             modality_distribution(30, topic, level)
     monkeypatch.setitem(MODALITY_WEIGHTS, ("past-simple", "A2"), (20, 30, 50))

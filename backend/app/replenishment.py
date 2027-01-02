@@ -34,6 +34,7 @@ from app.generation import (
     prepare_generation_context,
 )
 from app.models import AIModel
+from app.prompts import GenerationParameters, validate_generated_question
 
 REFILL_STATE = "reposicion.estado"
 REFILL_LEASE = "reposicion.lease_hasta"
@@ -265,6 +266,17 @@ class BankRefiller:
         if len(accepted) != bank.reposicion.cantidad:
             raise IncompleteBatch("El lote ha perdido candidatas antes de publicar")
         if metrics.prompt_version >= 4:
+            parameters = GenerationParameters(
+                codigo_tema=bank.codigo_tema,
+                tema=bank.codigo_tema,
+                nivel_mcer=bank.nivel_mcer_objetivo,
+                cantidad=bank.reposicion.cantidad,
+                distribucion=modality_distribution(
+                    bank.reposicion.cantidad, bank.codigo_tema, bank.nivel_mcer_objetivo
+                ),
+            )
+            for question in accepted:
+                validate_generated_question(question.model_dump(), parameters)
             if modality_counts(accepted) != modality_distribution(
                 bank.reposicion.cantidad, bank.codigo_tema, bank.nivel_mcer_objetivo
             ):

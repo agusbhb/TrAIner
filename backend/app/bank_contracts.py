@@ -3,8 +3,9 @@
 import re
 from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, Field, StrictBool, model_validator
+from pydantic import AfterValidator, Field, StrictBool, ValidationInfo, model_validator
 
+from app.academic_content import TOPIC_POLICIES
 from app.models import (
     MCER,
     AIModel,
@@ -32,7 +33,7 @@ def meaningful(value: str) -> str:
 AnswerText = Annotated[str, Field(min_length=1, max_length=200), AfterValidator(meaningful)]
 Modality = Literal["afirmativa", "negativa", "interrogativa"]
 MODALITIES = ("afirmativa", "negativa", "interrogativa")
-MODALITY_WEIGHTS = {("present-simple", "A1"): (70, 20, 10)}
+MODALITY_WEIGHTS = {key: tuple(policy["cuotas"]) for key, policy in TOPIC_POLICIES.items()}
 
 
 def modality_distribution(quantity, codigo_tema, nivel_mcer):
@@ -171,6 +172,79 @@ class ModalBankQuestion(GeneratedBankQuestion):
 
 class ModalGenerationOutput(GenerationOutput):
     preguntas: list[ModalBankQuestion] = Field(min_length=1, max_length=50)
+
+
+class ContextualModalBankQuestion(GeneratedBankQuestion):
+    """Reglas de los nuevos contenidos; el contrato histórico de Present Simple se conserva."""
+
+    modalidad: Modality
+
+    @model_validator(mode="after")
+    def academic_structure(self, info: ValidationInfo):
+        context = info.context or {}
+        policy = TOPIC_POLICIES.get((context.get("codigo_tema"), context.get("nivel_mcer")))
+        if policy is None or policy["patrones"] is None:
+            raise ValueError("No existe una política pedagógica para este contrato contextual")
+        if re.search(
+            r"\b(?:affirmative|negative|interrogative|afirmativa|negativa|interrogativa)\b"
+            r"|[\(\[]\s*(?:question|pregunta)\s*[\)\]]",
+            self.enunciado,
+            re.IGNORECASE,
+        ):
+            raise ValueError("El enunciado no debe contener etiquetas de modalidad")
+        pattern = policy["patrones"][MODALITIES.index(self.modalidad)]
+        answers = [a.strip().casefold() for a in self.solucion.respuestas_aceptadas]
+        if pattern is None or any(re.fullmatch(pattern, a) is None for a in answers):
+            raise ValueError("La solución no respeta la estructura de la modalidad y tema")
+        if self.solucion.sensible_mayusculas:
+            raise ValueError("Las fichas del catálogo ESO requieren comparación sin mayúsculas")
+        if self.modalidad == "interrogativa":
+            if re.search(r"___\s*\(", self.enunciado):
+                raise ValueError("La interrogativa debe mostrar sujeto y verbo fuera de pistas")
+            if not self.enunciado.rstrip().endswith("?") or not re.match(
+                r"^(?:(?:What|Where|When|Why|How often|How)\s+)?___\s",
+                self.enunciado.lstrip(),
+                re.IGNORECASE,
+            ):
+                raise ValueError("La interrogativa requiere hueco auxiliar y signo ?")
+        elif self.enunciado.rstrip().endswith("?"):
+            raise ValueError("La modalidad declarada no corresponde al signo interrogativo")
+        elif not re.search(r"\([^()]+\)", self.enunciado):
+            raise ValueError("La ficha requiere una pista explícita para delimitar el hueco")
+        if self.modalidad == "negativa":
+            require_negative_alternatives(answers)
+        return self
+
+
+def require_negative_alternatives(answers):
+    pairs = (
+        ("isn't", "is not"),
+        ("aren't", "are not"),
+        ("wasn't", "was not"),
+        ("weren't", "were not"),
+        ("can't", "cannot"),
+        ("didn't", "did not"),
+        ("won't", "will not"),
+        ("haven't", "have not"),
+        ("hasn't", "has not"),
+        ("hadn't", "had not"),
+        ("wouldn't", "would not"),
+        ("mustn't", "must not"),
+        ("shouldn't", "should not"),
+        ("don't", "do not"),
+        ("doesn't", "does not"),
+    )
+    for answer in answers:
+        for contracted, expanded in pairs:
+            for source, target in ((contracted, expanded), (expanded, contracted)):
+                if (answer == source or answer.startswith(source + " ")) and (
+                    target + answer[len(source) :] not in answers
+                ):
+                    raise ValueError("Declarar la variante contraída y la no contraída")
+
+
+class ContextualModalGenerationOutput(GenerationOutput):
+    preguntas: list[ContextualModalBankQuestion] = Field(min_length=1, max_length=50)
 
 
 class GenerationReference(Model):

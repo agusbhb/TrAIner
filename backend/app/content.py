@@ -5,12 +5,23 @@ from pathlib import Path
 
 from pydantic import Field, model_validator
 
+from app.academic_content import ESO_TOPICS
 from app.bank_contracts import ContentKey, ContentReference
 from app.models import Model
 
 CONTENT_ROOT = Path(__file__).resolve().parent.parent / "content"
 SHEETS = {("present-simple", "A1", 1): "ingles/present-simple/A1/v1.md"}
 SHEETS[("present-simple", "A1", 2)] = "ingles/present-simple/A1/v2.md"
+SHEETS.update(
+    {
+        (
+            t["codigo"],
+            t["mcer"],
+            t["ficha_version"],
+        ): f"ingles/{t['codigo']}/{t['mcer']}/v{t['ficha_version']}.md"
+        for t in ESO_TOPICS
+    }
+)
 
 
 class EducationalSheet(Model):
